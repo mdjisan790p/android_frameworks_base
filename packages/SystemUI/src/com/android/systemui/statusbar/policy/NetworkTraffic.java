@@ -93,6 +93,9 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
             "lineagesecure:" + LineageSettings.Secure.NETWORK_TRAFFIC_REFRESH_INTERVAL;
     private static final String NETWORK_TRAFFIC_HIDEARROW =
             "lineagesecure:" + LineageSettings.Secure.NETWORK_TRAFFIC_HIDEARROW;
+    // Xandroid: user-adjustable indicator text size (sp)
+    private static final String NETWORK_TRAFFIC_TEXT_SIZE =
+            "lineagesecure:network_traffic_text_size";
 
     protected int mLocation = LOCATION_DISABLED;
     private int mMode = MODE_UPSTREAM_AND_DOWNSTREAM;
@@ -157,6 +160,7 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
             tunerService.addTunable(this, NETWORK_TRAFFIC_UNITS);
             tunerService.addTunable(this, NETWORK_TRAFFIC_REFRESH_INTERVAL);
             tunerService.addTunable(this, NETWORK_TRAFFIC_HIDEARROW);
+            tunerService.addTunable(this, NETWORK_TRAFFIC_TEXT_SIZE);
 
             mConnectionAvailable = mConnectivityManager.getActiveNetworkInfo() != null;
 
@@ -459,6 +463,13 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
                     setGravity(Gravity.CENTER);
                 }
                 setTrafficDrawable();
+                break;
+            case NETWORK_TRAFFIC_TEXT_SIZE:
+                int textSize = TunerService.parseInteger(newValue, 11);
+                if (textSize < 8) textSize = 8;
+                if (textSize > 20) textSize = 20;
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize);
+                updateViews();
                 break;
             default:
                 break;

@@ -411,8 +411,9 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
     public void onTuningChanged(String key, String newValue) {
         switch (key) {
             case NETWORK_TRAFFIC_LOCATION:
+                // Xandroid: network speed in status bar on by default
                 mLocation =
-                        TunerService.parseInteger(newValue, 0);
+                        TunerService.parseInteger(newValue, LOCATION_STATUSBAR);
                 setEnabled();
                 if (mEnabled) {
                     setLines(2);

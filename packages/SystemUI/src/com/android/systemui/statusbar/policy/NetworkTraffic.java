@@ -466,7 +466,7 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
                 break;
             case NETWORK_TRAFFIC_TEXT_SIZE:
                 int textSize = TunerService.parseInteger(newValue, 11);
-                if (textSize < 8) textSize = 8;
+                if (textSize < 4) textSize = 4;
                 if (textSize > 20) textSize = 20;
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize);
                 updateViews();

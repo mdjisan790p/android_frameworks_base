@@ -46,6 +46,8 @@ import android.window.TaskSnapshot;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.graphics.ColorUtils;
+import com.android.server.LocalServices;
+import com.android.server.app.XandroidAppLockInternal;
 import com.android.server.policy.WindowManagerPolicy.ScreenOffListener;
 import com.android.server.policy.WindowManagerPolicy.StartingSurface;
 import com.android.server.wm.TaskSnapshotSurface.SystemBarBackgroundPainter;
@@ -229,8 +231,24 @@ class TaskSnapshotController {
     @Nullable
     TaskSnapshot getSnapshot(int taskId, int userId, boolean restoreFromDisk,
             boolean isLowResolution) {
-        return mCache.getSnapshot(taskId, userId, restoreFromDisk, isLowResolution
-                && mPersister.enableLowResSnapshots());
+        TaskSnapshot snapshot = mCache.getSnapshot(taskId, userId, restoreFromDisk,
+                isLowResolution && mPersister.enableLowResSnapshots());
+        if (snapshot != null && snapshot.isRealSnapshot()
+                && snapshot.getTopActivityComponent() != null
+                && shouldHideAppLockSnapshot(
+                        snapshot.getTopActivityComponent().getPackageName(), userId)) {
+            // Covers snapshots captured before App Lock was enabled for the
+            // package. Returning null makes recents use its placeholder /
+            // app-theme representation instead of leaking real content.
+            return null;
+        }
+        return snapshot;
+    }
+
+    private boolean shouldHideAppLockSnapshot(String packageName, int userId) {
+        XandroidAppLockInternal appLock = LocalServices.getService(
+                XandroidAppLockInternal.class);
+        return appLock != null && appLock.shouldHideTaskSnapshot(packageName, userId);
     }
 
     /**
@@ -530,6 +548,13 @@ class TaskSnapshotController {
         final ActivityRecord topChild = task.getTopMostActivity();
         if (!task.isActivityTypeStandardOrUndefined() && !task.isActivityTypeAssistant()) {
             return SNAPSHOT_MODE_NONE;
+        } else if (topChild != null && topChild.mActivityComponent != null
+                && shouldHideAppLockSnapshot(
+                        topChild.mActivityComponent.getPackageName(), task.mUserId)) {
+            // Xandroid App Lock: never capture a real recents thumbnail for
+            // a configured locked package, even while it is unlocked. The
+            // snapshot would otherwise remain after the package relocks.
+            return SNAPSHOT_MODE_APP_THEME;
         } else if (topChild != null && topChild.shouldUseAppThemeSnapshot()) {
             return SNAPSHOT_MODE_APP_THEME;
         } else {

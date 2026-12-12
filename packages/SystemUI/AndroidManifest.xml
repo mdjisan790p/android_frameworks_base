@@ -702,6 +702,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Xandroid App Lock prompt. Exported=false is intentional:
+             system_server intercepts the original activity start and
+             replaces it with this activity before ActivityStarter performs
+             the replacement launch, matching existing ROM app-lock
+             credential activities. Direct launches by other apps are
+             blocked, and the activity also requires a one-time token. -->
+        <activity android:name=".applock.AppLockActivity"
+                  android:label="@string/xandroid_app_lock_title"
+                  android:exported="false"
+                  android:excludeFromRecents="true"
+                  android:stateNotNeeded="true"
+                  android:launchMode="singleInstance"
+                  android:taskAffinity="com.android.systemui.applock"
+                  android:theme="@style/Theme.SystemUI" />
+
         <activity
             android:name=".user.CreateUserActivity"
             android:excludeFromRecents="true"

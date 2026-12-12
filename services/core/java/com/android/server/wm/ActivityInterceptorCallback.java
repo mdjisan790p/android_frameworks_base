@@ -44,6 +44,7 @@ public abstract class ActivityInterceptorCallback {
      */
     @IntDef(suffix = { "_ORDERED_ID" }, value = {
             FIRST_ORDERED_ID,
+            APP_LOCK_ORDERED_ID,
             LAST_ORDERED_ID // Update this when adding new ids
     })
     @Retention(RetentionPolicy.SOURCE)
@@ -54,11 +55,14 @@ public abstract class ActivityInterceptorCallback {
      */
     static final int FIRST_ORDERED_ID = 0;
 
+    /** Xandroid App Lock interceptor. */
+    public static final int APP_LOCK_ORDERED_ID = FIRST_ORDERED_ID + 1;
+
     /**
      * The final id, used by the framework to determine the valid range of ids. Update this when
      * adding new ids.
      */
-    static final int LAST_ORDERED_ID = FIRST_ORDERED_ID;
+    static final int LAST_ORDERED_ID = APP_LOCK_ORDERED_ID;
 
     /**
      * Data class for storing the various arguments needed for activity interception.

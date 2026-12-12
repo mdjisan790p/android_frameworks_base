@@ -27,4 +27,10 @@
     <string name="xandroid_app_lock_delete">Delete</string>
     <string name="xandroid_app_lock_ok">OK</string>
     <string name="xandroid_app_lock_unavailable">App lock is unavailable</string>
+    <string name="xandroid_app_lock_use_master">Use master password</string>
+    <string name="xandroid_app_lock_enter_master">Enter master password to open %1$s</string>
+    <string name="xandroid_app_lock_master_hint">Master password</string>
+    <string name="xandroid_app_lock_unlock">Unlock</string>
+    <string name="xandroid_app_lock_wrong_master">Wrong master password</string>
+    <string name="xandroid_app_lock_master_too_short">Master password must be at least 10 characters</string>
 </resources>

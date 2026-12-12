@@ -30,6 +30,18 @@ import android.os.IBinder;
  * keeps unlock state authoritative in system_server and avoids using a
  * persistent Settings value as an unlock signal.
  *
+ * <p>Parcel layout for every transaction: interface token, package name
+ * (String), user id (int), pending token (String), and -- only for the two
+ * credential transactions (PIN and master password) -- the credential
+ * (String). Reply: no-exception, result code (int), retry-after millis
+ * (long, non-zero only for {@link #RESULT_LOCKED_OUT}).
+ *
+ * <p>The master password gets its own transaction instead of a credential
+ * type flag on the PIN transaction: the parcel shape stays explicit, the
+ * PIN path is untouched, and each credential has its own wrong-credential
+ * result code so the prompt can name what was mistyped. Both credentials
+ * share one failure counter/lockout in system_server.
+ *
  * @hide
  */
 public final class XandroidAppLockContract {
@@ -48,6 +60,11 @@ public final class XandroidAppLockContract {
             "xandroid.app_lock.extra.TARGET_INTENT_SENDER";
     public static final String EXTRA_FINGERPRINT_ENABLED =
             "xandroid.app_lock.extra.FINGERPRINT_ENABLED";
+    /** Whether a master password is set; the prompt hides its master
+     *  password option when this is false so unset-master attempts cannot
+     *  burn the shared lockout counter. */
+    public static final String EXTRA_MASTER_ENABLED =
+            "xandroid.app_lock.extra.MASTER_ENABLED";
 
     /** First transaction code. Keep these values stable within a build. */
     public static final int TRANSACTION_VALIDATE_TOKEN = IBinder.FIRST_CALL_TRANSACTION;
@@ -55,6 +72,11 @@ public final class XandroidAppLockContract {
     public static final int TRANSACTION_UNLOCK_WITH_BIOMETRIC =
             IBinder.FIRST_CALL_TRANSACTION + 2;
     public static final int TRANSACTION_CANCEL = IBinder.FIRST_CALL_TRANSACTION + 3;
+    /** Unlock with the 10-16 character master password. Same parcel layout
+     *  as {@link #TRANSACTION_UNLOCK_WITH_PIN}, with the master password in
+     *  place of the PIN. Verified only in system_server. */
+    public static final int TRANSACTION_UNLOCK_WITH_MASTER =
+            IBinder.FIRST_CALL_TRANSACTION + 4;
 
     public static final int RESULT_OK = 0;
     public static final int RESULT_INVALID_TOKEN = 1;
@@ -62,6 +84,7 @@ public final class XandroidAppLockContract {
     public static final int RESULT_LOCKED_OUT = 3;
     public static final int RESULT_NOT_ALLOWED = 4;
     public static final int RESULT_ERROR = 5;
+    public static final int RESULT_WRONG_MASTER = 6;
 
     private XandroidAppLockContract() {
     }

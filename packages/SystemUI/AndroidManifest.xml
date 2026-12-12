@@ -715,6 +715,7 @@
                   android:stateNotNeeded="true"
                   android:launchMode="singleInstance"
                   android:taskAffinity="com.android.systemui.applock"
+                  android:windowSoftInputMode="adjustResize"
                   android:theme="@style/Theme.SystemUI" />
 
         <activity

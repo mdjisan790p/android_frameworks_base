@@ -48,6 +48,13 @@
         android:gravity="center"
         android:textAppearance="?android:attr/textAppearanceMedium" />
 
+    <LinearLayout
+        android:id="@+id/xandroid_app_lock_pin_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
     <TextView
         android:id="@+id/xandroid_app_lock_dots"
         android:layout_width="match_parent"
@@ -160,6 +167,37 @@
             android:text="⌫"
             android:textSize="24sp" />
     </GridLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/xandroid_app_lock_master_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/xandroid_app_lock_master_field"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autofillHints=""
+            android:hint="@string/xandroid_app_lock_master_hint"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:inputType="textPassword"
+            android:maxLength="16"
+            android:maxLines="1"
+            android:singleLine="true" />
+
+        <Button
+            android:id="@+id/xandroid_app_lock_master_unlock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/xandroid_app_lock_unlock" />
+    </LinearLayout>
 
     <Button
         android:id="@+id/xandroid_app_lock_fingerprint"
@@ -168,5 +206,23 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
         android:text="@string/xandroid_app_lock_use_fingerprint"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/xandroid_app_lock_master"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/xandroid_app_lock_use_master"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/xandroid_app_lock_use_pin"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/xandroid_app_lock_use_pin"
         android:visibility="gone" />
 </LinearLayout>

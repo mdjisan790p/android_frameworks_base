@@ -37,7 +37,10 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -50,15 +53,19 @@ import com.android.systemui.R;
  *
  * <p>system_server creates a one-time pending-unlock token when it intercepts
  * a locked package and replaces the launch with this activity. The activity
- * never decides by itself that a package is unlocked: PIN verification and
- * biometric-success recording both go through the system service Binder.
- * Only after the service accepts the token does this activity send the
- * original target {@link IntentSender} captured by system_server.
+ * never decides by itself that a package is unlocked: PIN verification,
+ * master-password verification, and biometric-success recording all go
+ * through the system service Binder. Neither credential is verified (or
+ * stored) locally; the master password field is cleared on submit and on
+ * mode switch. Only after the service accepts the token does this activity
+ * send the original target {@link IntentSender} captured by system_server.
  */
 public class AppLockActivity extends Activity {
     private static final String TAG = "XandroidAppLockActivity";
     private static final int PIN_MIN_LENGTH = 4;
     private static final int PIN_MAX_LENGTH = 16;
+    private static final int MASTER_MIN_LENGTH = 10;
+    private static final int MASTER_MAX_LENGTH = 16;
 
     private final StringBuilder mPin = new StringBuilder();
 
@@ -68,6 +75,8 @@ public class AppLockActivity extends Activity {
     private String mToken;
     private IntentSender mTargetIntentSender;
     private boolean mFingerprintEnabled;
+    private boolean mMasterEnabled;
+    private boolean mMasterMode;
     private boolean mSuccess;
     private boolean mVerifying;
     private boolean mBiometricShowing;
@@ -77,6 +86,11 @@ public class AppLockActivity extends Activity {
     private TextView mMessageView;
     private TextView mDotsView;
     private Button mFingerprintButton;
+    private View mPinContainer;
+    private View mMasterContainer;
+    private EditText mMasterField;
+    private Button mMasterButton;
+    private Button mUsePinButton;
 
     private final BiometricPrompt.AuthenticationCallback mBiometricCallback =
             new BiometricPrompt.AuthenticationCallback() {
@@ -98,7 +112,7 @@ public class AppLockActivity extends Activity {
                         BiometricPrompt.AuthenticationResult result) {
                     mBiometricShowing = false;
                     completeUnlock(XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_BIOMETRIC,
-                            null /* pin */);
+                            null /* credential */);
                 }
 
                 @Override
@@ -134,6 +148,7 @@ public class AppLockActivity extends Activity {
             return;
         }
         mPin.setLength(0);
+        mMasterMode = false;
         mSuccess = false;
         mVerifying = false;
         mBiometricAttempted = false;
@@ -171,6 +186,12 @@ public class AppLockActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (mMasterMode) {
+            // Back from the master password field returns to the PIN pad;
+            // back on the PIN pad cancels the attempt.
+            setMasterMode(false);
+            return;
+        }
         cancelUnlockAsync();
         goHomeAndFinish();
     }
@@ -190,6 +211,8 @@ public class AppLockActivity extends Activity {
                 XandroidAppLockContract.EXTRA_TARGET_INTENT_SENDER);
         mFingerprintEnabled = intent.getBooleanExtra(
                 XandroidAppLockContract.EXTRA_FINGERPRINT_ENABLED, true);
+        mMasterEnabled = intent.getBooleanExtra(
+                XandroidAppLockContract.EXTRA_MASTER_ENABLED, false);
         return !TextUtils.isEmpty(mPackageName) && !TextUtils.isEmpty(mToken)
                 && mUserId != UserHandle.USER_NULL;
     }
@@ -200,6 +223,11 @@ public class AppLockActivity extends Activity {
         mMessageView = findViewById(R.id.xandroid_app_lock_message);
         mDotsView = findViewById(R.id.xandroid_app_lock_dots);
         mFingerprintButton = findViewById(R.id.xandroid_app_lock_fingerprint);
+        mPinContainer = findViewById(R.id.xandroid_app_lock_pin_container);
+        mMasterContainer = findViewById(R.id.xandroid_app_lock_master_container);
+        mMasterField = findViewById(R.id.xandroid_app_lock_master_field);
+        mMasterButton = findViewById(R.id.xandroid_app_lock_master);
+        mUsePinButton = findViewById(R.id.xandroid_app_lock_use_pin);
 
         String label = loadTargetLabel();
         if (!TextUtils.isEmpty(label)) {
@@ -248,6 +276,59 @@ public class AppLockActivity extends Activity {
             mBiometricAttempted = false;
             maybeShowBiometricPrompt();
         });
+
+        mMasterButton.setOnClickListener(v -> setMasterMode(true));
+        mUsePinButton.setOnClickListener(v -> setMasterMode(false));
+        Button masterUnlock = findViewById(R.id.xandroid_app_lock_master_unlock);
+        masterUnlock.setOnClickListener(v -> submitMaster());
+        mMasterField.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submitMaster();
+                return true;
+            }
+            return false;
+        });
+        // Applies the current mode (PIN on first bind / new intent) and
+        // hides the master option entirely when no master password is set.
+        setMasterMode(mMasterMode);
+    }
+
+    /**
+     * Switches between the PIN pad and the master password field. Both
+     * credentials are cleared on every switch so a half-typed PIN or master
+     * password never survives into the other mode.
+     */
+    private void setMasterMode(boolean masterMode) {
+        mMasterMode = masterMode && mMasterEnabled;
+        mPin.setLength(0);
+        updateDots();
+        if (mMasterField != null) {
+            mMasterField.setText("");
+        }
+        mPinContainer.setVisibility(mMasterMode ? View.GONE : View.VISIBLE);
+        mMasterContainer.setVisibility(mMasterMode ? View.VISIBLE : View.GONE);
+        mMasterButton.setVisibility(
+                !mMasterMode && mMasterEnabled ? View.VISIBLE : View.GONE);
+        mUsePinButton.setVisibility(mMasterMode ? View.VISIBLE : View.GONE);
+        if (mMasterMode) {
+            mFingerprintButton.setVisibility(View.GONE);
+        } else {
+            boolean fingerprintAvailable = mFingerprintEnabled && canUseFingerprint();
+            mFingerprintButton.setVisibility(
+                    fingerprintAvailable ? View.VISIBLE : View.GONE);
+        }
+        mMessageView.setText(getString(mMasterMode
+                ? R.string.xandroid_app_lock_enter_master
+                : R.string.xandroid_app_lock_enter_pin, mPackageLabel));
+        InputMethodManager imm = getSystemService(InputMethodManager.class);
+        if (imm != null) {
+            if (mMasterMode) {
+                mMasterField.requestFocus();
+                imm.showSoftInput(mMasterField, InputMethodManager.SHOW_IMPLICIT);
+            } else if (mMasterField.getWindowToken() != null) {
+                imm.hideSoftInputFromWindow(mMasterField.getWindowToken(), 0);
+            }
+        }
     }
 
     private String loadTargetLabel() {
@@ -301,6 +382,25 @@ public class AppLockActivity extends Activity {
         completeUnlock(XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_PIN, pin);
     }
 
+    private void submitMaster() {
+        if (mVerifying) {
+            return;
+        }
+        String master = mMasterField.getText().toString();
+        if (master.length() < MASTER_MIN_LENGTH) {
+            // Local length check only, like the PIN pad: a too-short entry
+            // is not sent, so it cannot burn the shared lockout counter.
+            // The password itself is verified only in system_server.
+            showMessage(getString(R.string.xandroid_app_lock_master_too_short));
+            return;
+        }
+        if (master.length() > MASTER_MAX_LENGTH) {
+            master = master.substring(0, MASTER_MAX_LENGTH);
+        }
+        mMasterField.setText("");
+        completeUnlock(XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_MASTER, master);
+    }
+
     private boolean canUseFingerprint() {
         BiometricManager manager = getSystemService(BiometricManager.class);
         return manager != null
@@ -311,7 +411,7 @@ public class AppLockActivity extends Activity {
     private void maybeShowBiometricPrompt() {
         KeyguardManager keyguardManager = getSystemService(KeyguardManager.class);
         if (!mFingerprintEnabled || mBiometricAttempted || mBiometricShowing
-                || mSuccess || mVerifying || !canUseFingerprint()
+                || mSuccess || mVerifying || mMasterMode || !canUseFingerprint()
                 || (keyguardManager != null && keyguardManager.isKeyguardLocked())) {
             // Device keyguard takes precedence. onResume runs again after
             // it is dismissed, and only then is the biometric prompt shown.
@@ -334,7 +434,8 @@ public class AppLockActivity extends Activity {
     }
 
     private void validateTokenAsync() {
-        transactAsync(XandroidAppLockContract.TRANSACTION_VALIDATE_TOKEN, null /* pin */,
+        transactAsync(XandroidAppLockContract.TRANSACTION_VALIDATE_TOKEN,
+                null /* credential */,
                 (result, retryAfterMillis) -> {
                     if (result != XandroidAppLockContract.RESULT_OK && !mSuccess) {
                         Toast.makeText(this, R.string.xandroid_app_lock_unavailable,
@@ -344,12 +445,12 @@ public class AppLockActivity extends Activity {
                 });
     }
 
-    private void completeUnlock(int transactionCode, String pin) {
+    private void completeUnlock(int transactionCode, String credential) {
         if (mVerifying || mSuccess) {
             return;
         }
         mVerifying = true;
-        transactAsync(transactionCode, pin, (result, retryAfterMillis) -> {
+        transactAsync(transactionCode, credential, (result, retryAfterMillis) -> {
             mVerifying = false;
             if (result == XandroidAppLockContract.RESULT_OK) {
                 mSuccess = true;
@@ -359,6 +460,8 @@ public class AppLockActivity extends Activity {
                 showMessage(getString(R.string.xandroid_app_lock_locked_out, seconds));
             } else if (result == XandroidAppLockContract.RESULT_WRONG_PIN) {
                 showMessage(getString(R.string.xandroid_app_lock_wrong_pin));
+            } else if (result == XandroidAppLockContract.RESULT_WRONG_MASTER) {
+                showMessage(getString(R.string.xandroid_app_lock_wrong_master));
             } else {
                 Toast.makeText(this, R.string.xandroid_app_lock_unavailable,
                         Toast.LENGTH_SHORT).show();
@@ -368,7 +471,7 @@ public class AppLockActivity extends Activity {
     }
 
     private void cancelUnlockAsync() {
-        transactAsync(XandroidAppLockContract.TRANSACTION_CANCEL, null /* pin */,
+        transactAsync(XandroidAppLockContract.TRANSACTION_CANCEL, null /* credential */,
                 (result, retryAfterMillis) -> {
                 });
     }
@@ -377,7 +480,7 @@ public class AppLockActivity extends Activity {
         void onResult(int result, long retryAfterMillis);
     }
 
-    private void transactAsync(int transactionCode, String pin,
+    private void transactAsync(int transactionCode, String credential,
             TransactionCallback callback) {
         final String packageName = mPackageName;
         final int userId = mUserId;
@@ -398,8 +501,10 @@ public class AppLockActivity extends Activity {
                 data.writeInt(userId);
                 data.writeString(token);
                 if (transactionCode
-                        == XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_PIN) {
-                    data.writeString(pin);
+                                == XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_PIN
+                        || transactionCode == XandroidAppLockContract
+                                .TRANSACTION_UNLOCK_WITH_MASTER) {
+                    data.writeString(credential);
                 }
                 service.transact(transactionCode, data, reply, 0);
                 reply.readException();

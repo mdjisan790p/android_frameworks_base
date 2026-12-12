@@ -400,6 +400,13 @@
         <service android:name=".bubble.XandroidBubbleService"
             android:exported="false" />
 
+        <!-- Xandroid: shake / fingerprint double-tap gesture actions
+             (None/Torch/Screenshot). Started by BootReceiver; the
+             service registers no sensor or fingerprint session while
+             both actions are None. -->
+        <service android:name=".xandroidextra.XandroidExtraFeaturesService"
+            android:exported="false" />
+
         <receiver android:name=".SysuiRestartReceiver"
             android:exported="false">
             <intent-filter>

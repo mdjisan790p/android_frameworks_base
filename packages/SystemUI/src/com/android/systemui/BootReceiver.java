@@ -92,6 +92,14 @@ public class BootReceiver extends BroadcastReceiver {
                 mContext.startService(fpsinfo);
       	    }
 
+            // Xandroid: shake / fingerprint double-tap gestures. The
+            // service observes its own Settings.Secure action keys and
+            // registers nothing while both actions are None, so it is
+            // always safe to start.
+            Intent extraFeatures = new Intent(mContext,
+                    com.android.systemui.xandroidextra.XandroidExtraFeaturesService.class);
+            mContext.startService(extraFeatures);
+
         } catch (Exception e) {
             Log.e(TAG, "Can't start load average service", e);
         }

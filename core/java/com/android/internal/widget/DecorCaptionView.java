@@ -80,6 +80,7 @@ public class DecorCaptionView extends ViewGroup implements View.OnTouchListener,
 
     private View mCaption;
     private View mContent;
+    private View mMinimize;
     private View mMaximize;
     private View mClose;
 
@@ -94,6 +95,7 @@ public class DecorCaptionView extends ViewGroup implements View.OnTouchListener,
     // We use the gesture detector to detect clicks on close/maximize buttons and to be consistent
     // with existing click detection.
     private GestureDetector mGestureDetector;
+    private final Rect mMinimizeRect = new Rect();
     private final Rect mCloseRect = new Rect();
     private final Rect mMaximizeRect = new Rect();
     private View mClickTarget;
@@ -135,6 +137,7 @@ public class DecorCaptionView extends ViewGroup implements View.OnTouchListener,
         // By changing the outline provider to BOUNDS, the window can remove its
         // background without removing the shadow.
         mOwner.getDecorView().setOutlineProvider(ViewOutlineProvider.BOUNDS);
+        mMinimize = findViewById(R.id.minimize_window);
         mMaximize = findViewById(R.id.maximize_window);
         mClose = findViewById(R.id.close_window);
     }
@@ -147,6 +150,9 @@ public class DecorCaptionView extends ViewGroup implements View.OnTouchListener,
             final int x = (int) ev.getX();
             final int y = (int) ev.getY();
             // Only offset y for containment tests because the actual views are already translated.
+            if (mMinimizeRect.contains(x, y - mRootScrollY)) {
+                mClickTarget = mMinimize;
+            }
             if (mMaximizeRect.contains(x, y - mRootScrollY)) {
                 mClickTarget = mMaximize;
             }
@@ -286,10 +292,12 @@ public class DecorCaptionView extends ViewGroup implements View.OnTouchListener,
         if (mCaption.getVisibility() != View.GONE) {
             mCaption.layout(0, 0, mCaption.getMeasuredWidth(), mCaption.getMeasuredHeight());
             captionHeight = mCaption.getBottom() - mCaption.getTop();
+            mMinimize.getHitRect(mMinimizeRect);
             mMaximize.getHitRect(mMaximizeRect);
             mClose.getHitRect(mCloseRect);
         } else {
             captionHeight = 0;
+            mMinimizeRect.setEmpty();
             mMaximizeRect.setEmpty();
             mCloseRect.setEmpty();
         }
@@ -306,7 +314,7 @@ public class DecorCaptionView extends ViewGroup implements View.OnTouchListener,
         ((DecorView) mOwner.getDecorView()).notifyCaptionHeightChanged();
 
         // This assumes that the caption bar is at the top.
-        mOwner.notifyRestrictedCaptionAreaCallback(mMaximize.getLeft(), mMaximize.getTop(),
+        mOwner.notifyRestrictedCaptionAreaCallback(mMinimize.getLeft(), mMinimize.getTop(),
                 mClose.getRight(), mClose.getBottom());
     }
 
@@ -380,7 +388,12 @@ public class DecorCaptionView extends ViewGroup implements View.OnTouchListener,
 
     @Override
     public boolean onSingleTapUp(MotionEvent e) {
-        if (mClickTarget == mMaximize) {
+        if (mClickTarget == mMinimize) {
+            // Xandroid: minimize = move task to back, do not finish.
+            // Reopen from Recents. True bubble needs SystemUI service (see README).
+            mOwner.dispatchOnWindowDismissed(
+                    false /*finishTask*/, false /*suppressWindowTransition*/);
+        } else if (mClickTarget == mMaximize) {
             toggleFreeformWindowingMode();
         } else if (mClickTarget == mClose) {
             mOwner.dispatchOnWindowDismissed(

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 Xandroid Project
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources>
+    <string name="xandroid_app_lock_title">App lock</string>
+    <string name="xandroid_app_lock_enter_pin">Enter PIN to open %1$s</string>
+    <string name="xandroid_app_lock_wrong_pin">Wrong PIN</string>
+    <string name="xandroid_app_lock_pin_too_short">PIN must be at least 4 digits</string>
+    <string name="xandroid_app_lock_locked_out">Too many attempts. Try again in %1$d seconds</string>
+    <string name="xandroid_app_lock_use_fingerprint">Use fingerprint</string>
+    <string name="xandroid_app_lock_use_pin">Use PIN</string>
+    <string name="xandroid_app_lock_fingerprint_title">Unlock %1$s</string>
+    <string name="xandroid_app_lock_fingerprint_subtitle">Use your fingerprint</string>
+    <string name="xandroid_app_lock_delete">Delete</string>
+    <string name="xandroid_app_lock_ok">OK</string>
+    <string name="xandroid_app_lock_unavailable">App lock is unavailable</string>
+</resources>

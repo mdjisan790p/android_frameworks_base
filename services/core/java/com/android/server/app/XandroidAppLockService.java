@@ -69,6 +69,10 @@ import java.util.Set;
  * <p>Configuration comes from the Part 1 Settings UI through Settings.Secure:
  * <ul>
  *   <li>{@code app_lock_pin_hash}: {@code saltHex:sha256Hex}</li>
+ *   <li>{@code app_lock_master_hash}: {@code saltHex:sha256Hex} for the
+ *       optional 10-16 character master password, which also unlocks locked
+ *       apps and is the recovery path for a forgotten PIN. A master password
+ *       alone does not enable App Lock; enforcement still requires a PIN.</li>
  *   <li>{@code app_lock_packages}: comma-separated package names</li>
  *   <li>{@code app_lock_fingerprint}: int 1/0</li>
  *   <li>{@code app_lock_relock}: 0 every time, 1 two minutes after leaving,
@@ -84,13 +88,17 @@ import java.util.Set;
  * screen visibility changes).
  *
  * <p>Unlock state and one-time tokens live only in this process. SystemUI
- * reports PIN/biometric success through a small Binder protocol; there is no
- * persistent "unlocked" Settings value for another app to replay.
+ * sends the PIN/master password (or a biometric-success assertion) through a
+ * small Binder protocol and verification happens here; there is no
+ * persistent "unlocked" Settings value for another app to replay. PIN and
+ * master-password failures share one counter and lockout per user/package,
+ * so alternating credentials does not multiply the guess budget.
  */
 public final class XandroidAppLockService extends SystemService {
     private static final String TAG = "XandroidAppLockService";
 
     private static final String KEY_PIN_HASH = "app_lock_pin_hash";
+    private static final String KEY_MASTER_HASH = "app_lock_master_hash";
     private static final String KEY_PACKAGES = "app_lock_packages";
     private static final String KEY_FINGERPRINT = "app_lock_fingerprint";
     private static final String KEY_RELOCK = "app_lock_relock";
@@ -102,8 +110,9 @@ public final class XandroidAppLockService extends SystemService {
     private static final long PENDING_TOKEN_TIMEOUT_MS = 5 * 60 * 1000L;
     private static final long UNLOCK_START_GRACE_MS = 15 * 1000L;
     private static final long RELOCK_AFTER_LEAVING_MS = 2 * 60 * 1000L;
-    private static final int MAX_PIN_FAILURES = 5;
-    private static final long PIN_LOCKOUT_MS = 30 * 1000L;
+    /** Shared by PIN and master-password attempts. */
+    private static final int MAX_CREDENTIAL_FAILURES = 5;
+    private static final long CREDENTIAL_LOCKOUT_MS = 30 * 1000L;
 
     private static final Set<String> ALWAYS_EXCLUDED_PACKAGES = new ArraySet<>();
     private static final Set<String> CALL_PACKAGES = new ArraySet<>();
@@ -135,7 +144,9 @@ public final class XandroidAppLockService extends SystemService {
     /** Guarded by mLock. Key is userId + ":" + packageName. */
     private final Map<String, UnlockState> mUnlockStates = new HashMap<>();
     /** Guarded by mLock. Key is userId + ":" + packageName. */
-    private final Map<String, PinFailureState> mPinFailures = new HashMap<>();
+    /** Shared PIN + master-password failure state. */
+    private final Map<String, CredentialFailureState> mCredentialFailures =
+            new HashMap<>();
     /** Guarded by mLock. */
     private final Map<Integer, String> mHomePackages = new HashMap<>();
     /** Guarded by mLock. Packages currently top-visible for the current user. */
@@ -160,8 +171,11 @@ public final class XandroidAppLockService extends SystemService {
             String packageName = data.readString();
             int userId = data.readInt();
             String token = data.readString();
-            String pin = code == XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_PIN
-                    ? data.readString() : null;
+            boolean hasCredential =
+                    code == XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_PIN
+                            || code == XandroidAppLockContract
+                                    .TRANSACTION_UNLOCK_WITH_MASTER;
+            String credential = hasCredential ? data.readString() : null;
 
             if (!isTrustedCaller()) {
                 Slog.w(TAG, "Rejecting app lock transaction from uid "
@@ -179,8 +193,12 @@ public final class XandroidAppLockService extends SystemService {
                             : XandroidAppLockContract.RESULT_INVALID_TOKEN;
                     break;
                 case XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_PIN:
-                    result = unlockWithPin(packageName, userId, token, pin,
-                            retryAfterMillis);
+                    result = unlockWithCredential(packageName, userId, token,
+                            credential, false /* master */, retryAfterMillis);
+                    break;
+                case XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_MASTER:
+                    result = unlockWithCredential(packageName, userId, token,
+                            credential, true /* master */, retryAfterMillis);
                     break;
                 case XandroidAppLockContract.TRANSACTION_UNLOCK_WITH_BIOMETRIC:
                     result = unlockWithBiometric(packageName, userId, token);
@@ -314,7 +332,8 @@ public final class XandroidAppLockService extends SystemService {
         }
 
         ContentResolver resolver = mContext.getContentResolver();
-        String[] keys = {KEY_PIN_HASH, KEY_PACKAGES, KEY_FINGERPRINT, KEY_RELOCK};
+        String[] keys = {KEY_PIN_HASH, KEY_MASTER_HASH, KEY_PACKAGES,
+                KEY_FINGERPRINT, KEY_RELOCK};
         for (String key : keys) {
             resolver.registerContentObserver(Settings.Secure.getUriFor(key),
                     false /* notifyForDescendants */, mSettingsObserver,
@@ -388,6 +407,7 @@ public final class XandroidAppLockService extends SystemService {
 
         String token;
         boolean fingerprintEnabled;
+        boolean masterEnabled;
         synchronized (mLock) {
             Config config = mConfigs.get(userId);
             if (config == null || !config.hasPin
@@ -399,6 +419,7 @@ public final class XandroidAppLockService extends SystemService {
             }
             token = getOrCreatePendingTokenLocked(packageName, userId);
             fingerprintEnabled = config.fingerprintEnabled;
+            masterEnabled = config.hasMaster;
         }
 
         if (mAtmInternal == null) {
@@ -428,11 +449,12 @@ public final class XandroidAppLockService extends SystemService {
         }
 
         return createLockIntent(packageName, userId, token,
-                new IntentSender(senderBinder), fingerprintEnabled);
+                new IntentSender(senderBinder), fingerprintEnabled, masterEnabled);
     }
 
     private Intent createLockIntent(String packageName, int userId, String token,
-            IntentSender targetSender, boolean fingerprintEnabled) {
+            IntentSender targetSender, boolean fingerprintEnabled,
+            boolean masterEnabled) {
         Intent intent = new Intent();
         intent.setComponent(XandroidAppLockContract.LOCK_ACTIVITY);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
@@ -443,6 +465,7 @@ public final class XandroidAppLockService extends SystemService {
         intent.putExtra(XandroidAppLockContract.EXTRA_TOKEN, token);
         intent.putExtra(XandroidAppLockContract.EXTRA_FINGERPRINT_ENABLED,
                 fingerprintEnabled);
+        intent.putExtra(XandroidAppLockContract.EXTRA_MASTER_ENABLED, masterEnabled);
         if (targetSender != null) {
             intent.putExtra(XandroidAppLockContract.EXTRA_TARGET_INTENT_SENDER,
                     targetSender);
@@ -511,6 +534,7 @@ public final class XandroidAppLockService extends SystemService {
         String packageToPrompt = null;
         String promptToken = null;
         boolean fingerprintEnabled = true;
+        boolean masterEnabled = false;
         synchronized (mLock) {
             updateForegroundStatesLocked(userId, currentTop);
             mTopPackages.clear();
@@ -539,13 +563,14 @@ public final class XandroidAppLockService extends SystemService {
                 packageToPrompt = packageName;
                 promptToken = getOrCreatePendingTokenLocked(packageName, userId);
                 fingerprintEnabled = config.fingerprintEnabled;
+                masterEnabled = config.hasMaster;
                 break;
             }
         }
 
         if (packageToPrompt != null) {
             Intent intent = createLockIntent(packageToPrompt, userId, promptToken,
-                    null /* targetSender */, fingerprintEnabled);
+                    null /* targetSender */, fingerprintEnabled, masterEnabled);
             try {
                 mContext.startActivityAsUser(intent, UserHandle.of(userId));
             } catch (RuntimeException e) {
@@ -641,38 +666,51 @@ public final class XandroidAppLockService extends SystemService {
         }
     }
 
-    private int unlockWithPin(String packageName, int userId, String token, String pin,
-            long[] retryAfterMillis) {
+    /**
+     * Verifies a PIN ({@code master == false}) or the master password
+     * ({@code master == true}) against its salted hash. Both credentials
+     * share {@link #mCredentialFailures}: one counter and one lockout per
+     * user/package, whichever credential was mistyped.
+     */
+    private int unlockWithCredential(String packageName, int userId, String token,
+            String credential, boolean master, long[] retryAfterMillis) {
         synchronized (mLock) {
             PendingUnlock pending = getValidPendingLocked(packageName, userId, token);
             if (pending == null) {
                 return XandroidAppLockContract.RESULT_INVALID_TOKEN;
             }
             Config config = mConfigs.get(userId);
-            if (config == null || !config.hasPin) {
+            String storedHash = config == null ? null
+                    : (master ? config.masterHash : config.pinHash);
+            if (TextUtils.isEmpty(storedHash)) {
+                // No such credential configured (for example, master unlock
+                // attempted before a master password was set). Not counted
+                // as a failure: there is nothing to guess against.
                 return XandroidAppLockContract.RESULT_NOT_ALLOWED;
             }
             String key = stateKey(userId, packageName);
-            PinFailureState failures = mPinFailures.get(key);
+            CredentialFailureState failures = mCredentialFailures.get(key);
             long now = SystemClock.elapsedRealtime();
             if (failures != null && now < failures.lockoutUntilElapsedRealtime) {
                 retryAfterMillis[0] = failures.lockoutUntilElapsedRealtime - now;
                 return XandroidAppLockContract.RESULT_LOCKED_OUT;
             }
-            if (pin == null || !verifyPin(config.pinHash, pin)) {
+            if (credential == null || !verifyCredential(storedHash, credential)) {
                 if (failures == null) {
-                    failures = new PinFailureState();
-                    mPinFailures.put(key, failures);
+                    failures = new CredentialFailureState();
+                    mCredentialFailures.put(key, failures);
                 }
                 failures.failedAttempts++;
-                if (failures.failedAttempts >= MAX_PIN_FAILURES) {
-                    failures.lockoutUntilElapsedRealtime = now + PIN_LOCKOUT_MS;
-                    retryAfterMillis[0] = PIN_LOCKOUT_MS;
+                if (failures.failedAttempts >= MAX_CREDENTIAL_FAILURES) {
+                    failures.lockoutUntilElapsedRealtime =
+                            now + CREDENTIAL_LOCKOUT_MS;
+                    retryAfterMillis[0] = CREDENTIAL_LOCKOUT_MS;
                     return XandroidAppLockContract.RESULT_LOCKED_OUT;
                 }
-                return XandroidAppLockContract.RESULT_WRONG_PIN;
+                return master ? XandroidAppLockContract.RESULT_WRONG_MASTER
+                        : XandroidAppLockContract.RESULT_WRONG_PIN;
             }
-            mPinFailures.remove(key);
+            mCredentialFailures.remove(key);
             completeUnlockLocked(pending);
             return XandroidAppLockContract.RESULT_OK;
         }
@@ -688,7 +726,7 @@ public final class XandroidAppLockService extends SystemService {
             if (config == null || !config.fingerprintEnabled) {
                 return XandroidAppLockContract.RESULT_NOT_ALLOWED;
             }
-            mPinFailures.remove(stateKey(userId, packageName));
+            mCredentialFailures.remove(stateKey(userId, packageName));
             completeUnlockLocked(pending);
             return XandroidAppLockContract.RESULT_OK;
         }
@@ -769,6 +807,8 @@ public final class XandroidAppLockService extends SystemService {
     private void loadConfig(int userId) {
         ContentResolver resolver = mContext.getContentResolver();
         String pinHash = Settings.Secure.getStringForUser(resolver, KEY_PIN_HASH, userId);
+        String masterHash = Settings.Secure.getStringForUser(resolver,
+                KEY_MASTER_HASH, userId);
         String packagesValue = Settings.Secure.getStringForUser(resolver, KEY_PACKAGES,
                 userId);
         boolean fingerprintEnabled = Settings.Secure.getIntForUser(resolver,
@@ -790,8 +830,8 @@ public final class XandroidAppLockService extends SystemService {
                 }
             }
         }
-        Config newConfig = new Config(pinHash, lockedPackages, fingerprintEnabled,
-                relockMode);
+        Config newConfig = new Config(pinHash, masterHash, lockedPackages,
+                fingerprintEnabled, relockMode);
 
         String homePackage = null;
         if (mAtmInternal != null) {
@@ -809,7 +849,11 @@ public final class XandroidAppLockService extends SystemService {
             }
             if (oldConfig != null
                     && (!TextUtils.equals(oldConfig.pinHash, newConfig.pinHash)
+                            || !TextUtils.equals(oldConfig.masterHash,
+                                    newConfig.masterHash)
                             || oldConfig.relockMode != newConfig.relockMode)) {
+                // Credential or relock-mode change: existing unlocks and
+                // pending prompts were granted under the old credential.
                 clearUserUnlocksLocked(userId);
             }
             Set<String> keysToRemove = new HashSet<>();
@@ -871,7 +915,7 @@ public final class XandroidAppLockService extends SystemService {
                     entry -> packageName.equals(entry.getValue().packageName));
             mPendingUnlocks.entrySet().removeIf(
                     entry -> packageName.equals(entry.getValue().packageName));
-            mPinFailures.entrySet().removeIf(
+            mCredentialFailures.entrySet().removeIf(
                     entry -> entry.getKey().endsWith(":" + packageName));
         }
         mHandler.post(this::reloadKnownConfigs);
@@ -902,16 +946,19 @@ public final class XandroidAppLockService extends SystemService {
         return userId + ":" + packageName;
     }
 
-    /** Same salted SHA-256 format as Part 1 AppLockUtils. */
-    private static boolean verifyPin(String storedHash, String pin) {
-        if (TextUtils.isEmpty(storedHash) || pin == null) {
+    /**
+     * Same salted SHA-256 format as Part 1 AppLockUtils, for both the PIN
+     * and the master password. Constant-time comparison of the hex digest.
+     */
+    private static boolean verifyCredential(String storedHash, String credential) {
+        if (TextUtils.isEmpty(storedHash) || credential == null) {
             return false;
         }
         String[] parts = storedHash.split(":", 2);
         if (parts.length != 2) {
             return false;
         }
-        String candidate = sha256Hex(parts[0] + ":" + pin);
+        String candidate = sha256Hex(parts[0] + ":" + credential);
         if (candidate == null) {
             return false;
         }
@@ -941,14 +988,18 @@ public final class XandroidAppLockService extends SystemService {
     private static final class Config {
         final String pinHash;
         final boolean hasPin;
+        final String masterHash;
+        final boolean hasMaster;
         final Set<String> lockedPackages;
         final boolean fingerprintEnabled;
         final int relockMode;
 
-        Config(String pinHash, Set<String> lockedPackages, boolean fingerprintEnabled,
-                int relockMode) {
+        Config(String pinHash, String masterHash, Set<String> lockedPackages,
+                boolean fingerprintEnabled, int relockMode) {
             this.pinHash = pinHash;
             this.hasPin = !TextUtils.isEmpty(pinHash);
+            this.masterHash = masterHash;
+            this.hasMaster = !TextUtils.isEmpty(masterHash);
             this.lockedPackages = lockedPackages;
             this.fingerprintEnabled = fingerprintEnabled;
             this.relockMode = relockMode;
@@ -983,7 +1034,7 @@ public final class XandroidAppLockService extends SystemService {
         }
     }
 
-    private static final class PinFailureState {
+    private static final class CredentialFailureState {
         int failedAttempts;
         long lockoutUntilElapsedRealtime;
     }

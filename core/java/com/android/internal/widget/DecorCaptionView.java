@@ -16,8 +16,11 @@
 
 package com.android.internal.widget;
 
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Rect;
+import android.os.UserHandle;
 import android.util.AttributeSet;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
@@ -389,8 +392,17 @@ public class DecorCaptionView extends ViewGroup implements View.OnTouchListener,
     @Override
     public boolean onSingleTapUp(MotionEvent e) {
         if (mClickTarget == mMinimize) {
-            // Xandroid: minimize = move task to back, do not finish.
-            // Reopen from Recents. True bubble needs SystemUI service (see README).
+            // Xandroid: minimize = ask SystemUI to show a floating bubble for
+            // this app, then move task to back without finishing it. Tapping
+            // the bubble relaunches the app in freeform mode.
+            final Context context = getContext();
+            final Intent bubble = new Intent(
+                    "com.android.systemui.action.XANDROID_BUBBLE_SHOW");
+            bubble.setComponent(new ComponentName("com.android.systemui",
+                    "com.android.systemui.bubble.XandroidBubbleReceiver"));
+            bubble.putExtra("package", context.getPackageName());
+            bubble.putExtra("user", UserHandle.myUserId());
+            context.sendBroadcastAsUser(bubble, UserHandle.CURRENT);
             mOwner.dispatchOnWindowDismissed(
                     false /*finishTask*/, false /*suppressWindowTransition*/);
         } else if (mClickTarget == mMaximize) {

@@ -387,6 +387,19 @@
             android:process=":onthego"
             android:exported="true" />
 
+        <!-- Xandroid: floating bubble for minimized freeform windows.
+             Caption minimize broadcasts to the receiver; the service
+             shows a draggable overlay bubble. -->
+        <receiver android:name=".bubble.XandroidBubbleReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.systemui.action.XANDROID_BUBBLE_SHOW" />
+            </intent-filter>
+        </receiver>
+
+        <service android:name=".bubble.XandroidBubbleService"
+            android:exported="false" />
+
         <receiver android:name=".SysuiRestartReceiver"
             android:exported="false">
             <intent-filter>

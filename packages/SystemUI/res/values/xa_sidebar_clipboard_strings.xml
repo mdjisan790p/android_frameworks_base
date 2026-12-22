@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Xandroid edge sidebar + clipboard history strings (SystemUI). -->
+<resources>
+    <string name="xa_edge_sidebar_handle_description">Edge sidebar</string>
+    <string name="xa_edge_sidebar_empty">No apps chosen.\nPick shortcut apps in Settings &gt; Extra features &gt; Edge sidebar.</string>
+</resources>

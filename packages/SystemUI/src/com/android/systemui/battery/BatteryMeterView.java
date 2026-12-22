@@ -268,8 +268,10 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
             mLandscapeDrawable.setBatteryLevel(mLevel);
             updatePercentText();
         }
-        if (mCharging != pluggedIn) {
-            mCharging = pluggedIn;
+        // Xandroid: at 100% show full, not charging, even if plugged in.
+        final boolean charging = pluggedIn && level < 100;
+        if (mCharging != charging) {
+            mCharging = charging;
             mThemedDrawable.setCharging(mCharging);
             mCircleDrawable.setCharging(mCharging);
             mFullCircleDrawable.setCharging(mCharging);

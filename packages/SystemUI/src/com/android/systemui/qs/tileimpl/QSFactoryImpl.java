@@ -45,6 +45,9 @@ import com.android.systemui.qs.tiles.DeviceControlsTile;
 import com.android.systemui.qs.tiles.DndTile;
 import com.android.systemui.qs.tiles.FlashlightTile;
 import com.android.systemui.qs.tiles.FPSInfoTile;
+import com.android.systemui.qs.tiles.FrontFlashTile;
+import com.android.systemui.qs.tiles.RamCleanerTile;
+import com.android.systemui.qs.tiles.AFATile;
 import com.android.systemui.qs.tiles.HeadsUpTile;
 import com.android.systemui.qs.tiles.HotspotTile;
 import com.android.systemui.qs.tiles.InternetTile;
@@ -55,6 +58,7 @@ import com.android.systemui.qs.tiles.NightDisplayTile;
 import com.android.systemui.qs.tiles.OnTheGoTile;
 import com.android.systemui.qs.tiles.PowerShareTile;
 import com.android.systemui.qs.tiles.ProfilesTile;
+import com.android.systemui.qs.tiles.QrScannerTile;
 import com.android.systemui.qs.tiles.QuickAccessWalletTile;
 import com.android.systemui.qs.tiles.ReadingModeTile;
 import com.android.systemui.qs.tiles.ReduceBrightColorsTile;
@@ -123,10 +127,14 @@ public class QSFactoryImpl implements QSFactory {
     private final Provider<OnTheGoTile> mOnTheGoTileProvider;
     private final Provider<CPUInfoTile> mCPUInfoTileProvider;
     private final Provider<FPSInfoTile> mFPSInfoTileProvider;
+    private final Provider<FrontFlashTile> mFrontFlashTileProvider;
+    private final Provider<RamCleanerTile> mRamCleanerTileProvider;
+    private final Provider<AFATile> mAFATileProvider;
     private final Provider<CompassTile> mCompassTileProvider;
     private final Provider<DataSwitchTile> mDataSwitchTileProvider;
     private final Provider<VolumeTile> mVolumeTileProvider;
     private final Provider<SmartPixelsTile> mSmartPixelsTileProvider;
+    private final Provider<QrScannerTile> mQrScannerTileProvider;
 
     private final Lazy<QSHost> mQsHostLazy;
     private final Provider<CustomTile.Builder> mCustomTileBuilderProvider;
@@ -176,10 +184,14 @@ public class QSFactoryImpl implements QSFactory {
             Provider<OnTheGoTile> onTheGoTileProvider,
             Provider<CPUInfoTile> cpuInfoTileProvider,
             Provider<FPSInfoTile> fpsInfoTileProvider,
+            Provider<FrontFlashTile> frontFlashTileProvider,
+            Provider<RamCleanerTile> ramCleanerTileProvider,
+            Provider<AFATile> aFATileProvider,
             Provider<CompassTile> compassTileProvider,
             Provider<DataSwitchTile> dataSwitchTileProvider,
             Provider<VolumeTile> volumeTileProvider,
-            Provider<SmartPixelsTile> smartPixelsTileProvider) {
+            Provider<SmartPixelsTile> smartPixelsTileProvider,
+            Provider<QrScannerTile> qrScannerTileProvider) {
         mQsHostLazy = qsHostLazy;
         mCustomTileBuilderProvider = customTileBuilderProvider;
 
@@ -224,10 +236,14 @@ public class QSFactoryImpl implements QSFactory {
         mOnTheGoTileProvider = onTheGoTileProvider;
         mCPUInfoTileProvider = cpuInfoTileProvider;
         mFPSInfoTileProvider = fpsInfoTileProvider;
+        mFrontFlashTileProvider = frontFlashTileProvider;
+        mRamCleanerTileProvider = ramCleanerTileProvider;
+        mAFATileProvider = aFATileProvider;
         mCompassTileProvider = compassTileProvider;
         mDataSwitchTileProvider = dataSwitchTileProvider;
         mVolumeTileProvider = volumeTileProvider;
         mSmartPixelsTileProvider = smartPixelsTileProvider;
+        mQrScannerTileProvider = qrScannerTileProvider;
     }
 
     public QSTile createTile(String tileSpec) {
@@ -323,8 +339,16 @@ public class QSFactoryImpl implements QSFactory {
                 return mCPUInfoTileProvider.get();
             case "fpsinfo":
                 return mFPSInfoTileProvider.get();
+            case "frontflash":
+                return mFrontFlashTileProvider.get();
+            case "ramcleaner":
+                return mRamCleanerTileProvider.get();
+            case "afa":
+                return mAFATileProvider.get();
             case "compass":
                 return mCompassTileProvider.get();
+            case "qrscanner":
+                return mQrScannerTileProvider.get();
             case "dataswitch":
                 return mDataSwitchTileProvider.get();
             case "volume_panel":

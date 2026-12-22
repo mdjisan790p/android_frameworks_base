@@ -41,23 +41,23 @@ import java.util.Stack;
  */
 public class StackStateAnimator {
 
-    public static final int ANIMATION_DURATION_STANDARD = 360;
+    public static final int ANIMATION_DURATION_STANDARD = 300;
     public static final int ANIMATION_DURATION_CORNER_RADIUS = 200;
-    public static final int ANIMATION_DURATION_WAKEUP = 500;
-    public static final int ANIMATION_DURATION_GO_TO_FULL_SHADE = 448;
-    public static final int ANIMATION_DURATION_APPEAR_DISAPPEAR = 464;
+    public static final int ANIMATION_DURATION_WAKEUP = 400;
+    public static final int ANIMATION_DURATION_GO_TO_FULL_SHADE = 300;
+    public static final int ANIMATION_DURATION_APPEAR_DISAPPEAR = 378;
     public static final int ANIMATION_DURATION_SWIPE = 200;
     public static final int ANIMATION_DURATION_DIMMED_ACTIVATED = 220;
     public static final int ANIMATION_DURATION_CLOSE_REMOTE_INPUT = 150;
-    public static final int ANIMATION_DURATION_HEADS_UP_APPEAR = 400;
-    public static final int ANIMATION_DURATION_HEADS_UP_DISAPPEAR = 400;
+    public static final int ANIMATION_DURATION_HEADS_UP_APPEAR = 333;
+    public static final int ANIMATION_DURATION_HEADS_UP_DISAPPEAR = 333;
     public static final int ANIMATION_DURATION_PULSE_APPEAR =
             KeyguardSliceView.DEFAULT_ANIM_DURATION;
     public static final int ANIMATION_DURATION_BLOCKING_HELPER_FADE = 240;
-    public static final int ANIMATION_DURATION_PRIORITY_CHANGE = 500;
-    public static final int ANIMATION_DELAY_PER_ELEMENT_INTERRUPTING = 80;
-    public static final int ANIMATION_DELAY_PER_ELEMENT_MANUAL = 32;
-    public static final int ANIMATION_DELAY_PER_ELEMENT_GO_TO_FULL_SHADE = 48;
+    public static final int ANIMATION_DURATION_PRIORITY_CHANGE = 400;
+    public static final int ANIMATION_DELAY_PER_ELEMENT_INTERRUPTING = 56;
+    public static final int ANIMATION_DELAY_PER_ELEMENT_MANUAL = 22;
+    public static final int ANIMATION_DELAY_PER_ELEMENT_GO_TO_FULL_SHADE = 33;
     public static final int DELAY_EFFECT_MAX_INDEX_DIFFERENCE = 2;
     private static final int MAX_STAGGER_COUNT = 5;
 

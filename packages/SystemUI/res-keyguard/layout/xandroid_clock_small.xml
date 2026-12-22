@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Xandroid lock clock, small form: shown above notifications so they keep
+     their space (behaviour unchanged). Centred to match the stacked big
+     clock, same two-tone HHMM (hour white, minute grey, plus a small
+     grey AM/PM suffix in 12-hour format, applied as spans in
+     XandroidClockController), date stays in the keyguard slice/status
+     area below. paddingEnd cancels the small clock frame's
+     clock_padding_start (28dp) so the digits centre on the screen, not
+     on the padded frame. Fixed 64dp height: no negative-margin clipping
+     tricks, notifications below shift by only a few dp vs the old form. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:gravity="center_horizontal"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:clickable="false"
+    android:focusable="false"
+    android:paddingEnd="28dp">
+    <TextView
+        android:id="@+id/xandroid_clock_time_small"
+        android:layout_width="wrap_content"
+        android:layout_height="64dp"
+        android:layout_gravity="center_horizontal"
+        android:gravity="center"
+        android:textSize="@dimen/xandroid_clock_small_text_size"
+        android:fontFamily="sans-serif-condensed-medium"
+        android:textScaleX="0.88"
+        android:textColor="#FFFFFFFF"
+        android:shadowColor="#66000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
+        android:includeFontPadding="false"
+        android:letterSpacing="-0.02"
+        android:singleLine="true"
+        android:clickable="false"
+        android:focusable="false" />
+</LinearLayout>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Xandroid: lockscreen charging watts + QR scanner QS tile strings. -->
+<resources>
+    <string name="xa_charging_watts_format">%1$.1fW</string>
+    <string name="xa_qs_qr_scanner_label">QR scanner</string>
+    <string name="xa_qs_qr_scanner_secondary">Tap to scan</string>
+    <string name="xa_qs_qr_scanner_unavailable">No QR scanner app found</string>
+</resources>

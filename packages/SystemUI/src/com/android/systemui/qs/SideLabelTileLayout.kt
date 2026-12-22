@@ -46,21 +46,37 @@ open class SideLabelTileLayout(
      * beyond that.
      */
     fun getPhantomTopPosition(index: Int): Int {
-        val row = index / mColumns
-        return getRowTop(row)
+        // Mixed sizes: small tiles start at row 2, 4 per row (see TileLayout).
+        return getRowTop(getRowForTileIndex(index))
     }
 
     override fun updateMaxRows(allowedHeight: Int, tilesCount: Int): Boolean {
         val previousRows = mRows
-        mRows = mMaxAllowedRows
+        // Mixed layout (full QS pages): explicit user choice wins, exactly
+        // as in TileLayout.updateMaxRows. This override is the one full QS
+        // pages actually run (qs_paged_page.xml), so the resource cap
+        // (quick_settings_max_rows=4) here silently cut 3 small rows back
+        // to 2, media player or not. QQS never enables mixed sizes, so it
+        // keeps the resource cap.
+        mRows = if (isMixedTileSizesActive()) {
+            2 + QsTileSizes.getSmallRows(context)
+        } else {
+            mMaxAllowedRows
+        }
         // We want at most mMaxAllowedRows, but it could be that we don't have enough tiles to fit
         // that many rows. In that case, we want
         // `tilesCount = (mRows - 1) * mColumns + X`
         // where X is some remainder between 1 and `mColumns - 1`
         // Adding `mColumns - 1` will guarantee that the final value F will satisfy
         // `mRows * mColumns <= F < (mRows + 1) * mColumns
-        if (mRows > (tilesCount + mColumns - 1) / mColumns) {
-            mRows = (tilesCount + mColumns - 1) / mColumns
+        // Actual span packing (custom wide/small sizes included), not the
+        // default first-four-wide assumption: that undercounted rows for
+        // customised wide tiles and capped the choice below 5 even with
+        // tiles waiting on page 2. Only avoids empty rows when the tile
+        // count genuinely fills fewer rows than the choice.
+        val rowsNeeded = rowsForTileCount(tilesCount)
+        if (mRows > rowsNeeded) {
+            mRows = rowsNeeded
         }
         return previousRows != mRows
     }

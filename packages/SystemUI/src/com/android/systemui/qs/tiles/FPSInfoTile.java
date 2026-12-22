@@ -51,7 +51,7 @@ import javax.inject.Inject;
 public class FPSInfoTile extends QSTileImpl<BooleanState> {
 
     private final SecureSetting mSetting;
-    private final Icon mIcon = ResourceIcon.get(R.drawable.ic_qs_fps_info);
+    private final Icon mIcon = ResourceIcon.get(R.drawable.ic_qs_cpu_info);
     private final boolean isAvailable;
 
     @Inject

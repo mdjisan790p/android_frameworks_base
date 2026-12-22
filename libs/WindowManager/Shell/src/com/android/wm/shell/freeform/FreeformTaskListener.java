@@ -29,6 +29,7 @@ import android.util.SparseArray;
 import android.view.SurfaceControl;
 
 import com.android.internal.protolog.common.ProtoLog;
+import com.android.wm.shell.R;
 import com.android.wm.shell.ShellTaskOrganizer;
 import com.android.wm.shell.common.SyncTransactionQueue;
 import com.android.wm.shell.protolog.ShellProtoLogGroup;
@@ -42,17 +43,27 @@ import java.io.PrintWriter;
 public class FreeformTaskListener implements ShellTaskOrganizer.TaskListener {
     private static final String TAG = "FreeformTaskListener";
 
+    private final Context mContext;
     private final SyncTransactionQueue mSyncQueue;
+    // Xandroid freeform decor: rounded corners + soft blue glass border.
+    private final int mCornerRadiusPx;
+    private final int mShadowRadiusPx;
 
     private final SparseArray<State> mTasks = new SparseArray<>();
 
     private static class State {
         RunningTaskInfo mTaskInfo;
         SurfaceControl mLeash;
+        FreeformDecor mDecor;
     }
 
-    public FreeformTaskListener(SyncTransactionQueue syncQueue) {
+    public FreeformTaskListener(Context context, SyncTransactionQueue syncQueue) {
+        mContext = context;
         mSyncQueue = syncQueue;
+        mCornerRadiusPx = context.getResources()
+                .getDimensionPixelSize(R.dimen.freeform_corner_radius);
+        mShadowRadiusPx = context.getResources()
+                .getDimensionPixelSize(R.dimen.freeform_shadow_radius);
     }
 
     @Override
@@ -68,11 +79,17 @@ public class FreeformTaskListener implements ShellTaskOrganizer.TaskListener {
         mTasks.put(taskInfo.taskId, state);
 
         final Rect taskBounds = taskInfo.configuration.windowConfiguration.getBounds();
+        ensureDecor(state, taskInfo.displayId, taskBounds);
         mSyncQueue.runInSync(t -> {
             Point taskPosition = taskInfo.positionInParent;
             t.setPosition(leash, taskPosition.x, taskPosition.y)
                     .setWindowCrop(leash, taskBounds.width(), taskBounds.height())
+                    .setCornerRadius(leash, cornerRadiusFor(taskBounds))
+                    .setShadowRadius(leash, mShadowRadiusPx)
                     .show(leash);
+            if (state.mDecor != null) {
+                state.mDecor.applyShow(t);
+            }
         });
     }
 
@@ -86,6 +103,11 @@ public class FreeformTaskListener implements ShellTaskOrganizer.TaskListener {
         ProtoLog.v(ShellProtoLogGroup.WM_SHELL_TASK_ORG, "Freeform Task Vanished: #%d",
                 taskInfo.taskId);
         mTasks.remove(taskInfo.taskId);
+        if (state.mDecor != null) {
+            final FreeformDecor decor = state.mDecor;
+            state.mDecor = null;
+            mSyncQueue.runInSync(decor::release);
+        }
     }
 
     @Override
@@ -101,12 +123,48 @@ public class FreeformTaskListener implements ShellTaskOrganizer.TaskListener {
 
         final Rect taskBounds = taskInfo.configuration.windowConfiguration.getBounds();
         final SurfaceControl leash = state.mLeash;
+        ensureDecor(state, taskInfo.displayId, taskBounds);
+        if (state.mDecor != null) {
+            state.mDecor.resize(taskBounds.width(), taskBounds.height(),
+                    (int) cornerRadiusFor(taskBounds));
+        }
         mSyncQueue.runInSync(t -> {
             Point taskPosition = taskInfo.positionInParent;
             t.setPosition(leash, taskPosition.x, taskPosition.y)
                     .setWindowCrop(leash, taskBounds.width(), taskBounds.height())
+                    .setCornerRadius(leash, cornerRadiusFor(taskBounds))
+                    .setShadowRadius(leash, mShadowRadiusPx)
                     .show(leash);
+            if (state.mDecor != null) {
+                state.mDecor.applyShow(t);
+            }
         });
+    }
+
+    /** Corner radius capped so a very small floating window stays sane. */
+    private float cornerRadiusFor(Rect taskBounds) {
+        final int maxRadius = Math.min(taskBounds.width(), taskBounds.height()) / 2;
+        return Math.max(0, Math.min(mCornerRadiusPx, maxRadius));
+    }
+
+    /**
+     * Creates the blue glass border for this task on first use. Decor is
+     * cosmetic: any failure is logged and the floating window keeps working
+     * with just the rounded corners/shadow on the leash.
+     */
+    private void ensureDecor(State state, int displayId, Rect taskBounds) {
+        if (state.mDecor != null || taskBounds.width() <= 0 || taskBounds.height() <= 0) {
+            return;
+        }
+        try {
+            final FreeformDecor decor = new FreeformDecor(mContext, state.mLeash,
+                    (int) cornerRadiusFor(taskBounds));
+            decor.show(mContext, displayId, taskBounds.width(), taskBounds.height());
+            state.mDecor = decor;
+        } catch (RuntimeException e) {
+            Slog.e(TAG, "Failed to create freeform decor, continuing without border", e);
+            state.mDecor = null;
+        }
     }
 
     @Override

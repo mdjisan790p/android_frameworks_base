@@ -20,6 +20,7 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 import static com.android.keyguard.KeyguardClockSwitch.LARGE;
+import static com.android.keyguard.KeyguardClockSwitch.SMALL;
 
 import android.app.WallpaperManager;
 import android.content.res.Resources;
@@ -113,6 +114,21 @@ public class KeyguardClockSwitchController extends ViewController<KeyguardClockS
     private SmartspaceTransitionController mSmartspaceTransitionController;
 
     private boolean mOnlyClock = false;
+    private ClockPlugin mClockPlugin;
+    private int mDisplayedClockSize = SMALL;
+    private float mDarkAmount;
+    private View mSliceView;
+    private boolean mStatusAreaHideDateApplied;
+    private boolean mStatusAreaSmartspaceApplied;
+    private boolean mStatusAreaVisibilityApplied;
+    private final StatusBarStateController.StateListener mDozeListener =
+            new StatusBarStateController.StateListener() {
+                @Override
+                public void onDozeAmountChanged(float linear, float eased) {
+                    mDarkAmount = linear;
+                    updateStatusAreaVisibility();
+                }
+            };
     private Executor mUiExecutor;
     private boolean mCanShowDoubleLineClock = true;
     private ContentObserver mDoubleLineClockObserver = new ContentObserver(null) {
@@ -218,6 +234,13 @@ public class KeyguardClockSwitchController extends ViewController<KeyguardClockS
         updateAodIcons();
 
         mStatusArea = mView.findViewById(R.id.keyguard_status_area);
+        // Always lay the large clock frame out full-size with its top margin,
+        // not only when smartspace is enabled: plugin clocks (Xandroid) are
+        // positioned against that frame.
+        updateClockLayout();
+        mDarkAmount = mStatusBarStateController.getDozeAmount();
+        mStatusBarStateController.addCallback(mDozeListener);
+        updateStatusAreaVisibility();
 
         if (mSmartspaceController.isEnabled()) {
             mSmartspaceView = mSmartspaceController.buildAndConnectView(mView);
@@ -246,6 +269,8 @@ public class KeyguardClockSwitchController extends ViewController<KeyguardClockS
         );
 
         updateDoubleLineClock();
+        // Re-apply after smartspace view creation above.
+        updateStatusAreaVisibility();
     }
 
     int getNotificationIconAreaHeight() {
@@ -258,6 +283,10 @@ public class KeyguardClockSwitchController extends ViewController<KeyguardClockS
             mClockManager.removeOnClockChangedListener(mClockChangedListener);
         }
         mColorExtractor.removeOnColorsChangedListener(mColorsListener);
+        mStatusBarStateController.removeCallback(mDozeListener);
+        mClockPlugin = null;
+        mSliceView = null;
+        mStatusAreaVisibilityApplied = false;
         mView.setClockPlugin(null, mStatusBarStateController.getState());
 
         mSecureSettings.unregisterContentObserver(mDoubleLineClockObserver);
@@ -298,8 +327,49 @@ public class KeyguardClockSwitchController extends ViewController<KeyguardClockS
         }
 
         boolean appeared = mView.switchToClock(clockSize);
+        mDisplayedClockSize = clockSize;
+        updateStatusAreaVisibility();
         if (appeared && clockSize == LARGE) {
             mLargeClockViewController.animateAppear();
+        }
+    }
+
+    /**
+     * Clocks that carry their own date (shouldShowStatusArea() == false, e.g.
+     * the Xandroid clock) hide the slice/smartspace date while the large
+     * clock is awake, so the date is not shown twice. The status area comes
+     * back for the small clock above notifications and on AOD, where its
+     * notification icons live.
+     */
+    private void updateStatusAreaVisibility() {
+        if (mStatusArea == null) {
+            return;
+        }
+        boolean hideDate = mClockPlugin != null
+                && !mClockPlugin.shouldShowStatusArea()
+                && mDisplayedClockSize == LARGE
+                && mDarkAmount <= 0.5f;
+        // Called per doze-amount frame during wake/unlock: only touch
+        // the view tree when the result actually flips.
+        // mSmartspaceView is created after the first call in
+        // onViewAttached, so its presence is part of the applied state.
+        boolean hasSmartspace = mSmartspaceView != null;
+        if (mStatusAreaVisibilityApplied && hideDate == mStatusAreaHideDateApplied
+                && hasSmartspace == mStatusAreaSmartspaceApplied) {
+            return;
+        }
+        mStatusAreaVisibilityApplied = true;
+        mStatusAreaHideDateApplied = hideDate;
+        mStatusAreaSmartspaceApplied = hasSmartspace;
+        if (mSliceView == null) {
+            mSliceView = mView.findViewById(R.id.keyguard_slice_view);
+        }
+        if (mSliceView != null) {
+            mSliceView.setVisibility(hideDate || mSmartspaceView != null
+                    ? View.GONE : View.VISIBLE);
+        }
+        if (mSmartspaceView != null) {
+            mSmartspaceView.setVisibility(hideDate ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -427,7 +497,9 @@ public class KeyguardClockSwitchController extends ViewController<KeyguardClockS
     }
 
     private void setClockPlugin(ClockPlugin plugin) {
+        mClockPlugin = plugin;
         mView.setClockPlugin(plugin, mStatusBarStateController.getState());
+        updateStatusAreaVisibility();
     }
 
     private ColorExtractor.GradientColors getGradientColors() {

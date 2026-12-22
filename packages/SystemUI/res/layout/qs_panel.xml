@@ -25,7 +25,7 @@
         android:id="@+id/expanded_qs_scroll_view"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:elevation="4dp"
+        android:elevation="0dp"
         android:importantForAccessibility="no"
         android:scrollbars="none"
         android:clipChildren="false"

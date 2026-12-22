@@ -36,6 +36,8 @@ import java.io.FileDescriptor;
 import java.io.IOException;
 import java.util.ArrayList;
 
+import libcore.io.IoUtils;
+
 /**
  * Server socket class for zygote processes.
  *
@@ -217,8 +219,16 @@ class ZygoteServer {
      * RuntimeException on failure.
      */
     private ZygoteConnection acceptCommandPeer(String abiList) {
+        LocalSocket socket = null;
         try {
-            return createNewConnection(mZygoteSocket.accept(), abiList);
+            socket = mZygoteSocket.accept();
+            return createNewConnection(socket, abiList);
+        } catch (ZygoteSecurityException ex) {
+            // Xandroid: UID check in ZygoteConnection must drop the peer, not
+            // kill the zygote (any root/shell/vendor connect would bootloop).
+            Slog.w(TAG, "Dropping zygote connection: " + ex.getMessage());
+            IoUtils.closeQuietly(socket);
+            return null;
         } catch (IOException ex) {
             throw new RuntimeException(
                     "IOException during accept()", ex);
@@ -539,8 +549,10 @@ class ZygoteServer {
                     if (pollIndex == 0) {
                         // Zygote server socket
                         ZygoteConnection newPeer = acceptCommandPeer(abiList);
-                        peers.add(newPeer);
-                        socketFDs.add(newPeer.getFileDescriptor());
+                        if (newPeer != null) {
+                            peers.add(newPeer);
+                            socketFDs.add(newPeer.getFileDescriptor());
+                        }
                     } else if (pollIndex < usapPoolEventFDIndex) {
                         // Session socket accepted from the Zygote server socket
 

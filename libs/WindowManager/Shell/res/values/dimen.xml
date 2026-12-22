@@ -46,6 +46,14 @@
     <!-- The corner radius for PiP window. -->
     <dimen name="pip_corner_radius">16dp</dimen>
 
+    <!-- Xandroid freeform (floating) window decor: rounded corners with a
+         soft blue glass border. Applied on the task leash by
+         FreeformTaskListener / FreeformDecor. -->
+    <dimen name="freeform_corner_radius">20dp</dimen>
+    <dimen name="freeform_border_width">2dp</dimen>
+    <dimen name="freeform_glow_width">7dp</dimen>
+    <dimen name="freeform_shadow_radius">8dp</dimen>
+
     <!-- The bottom margin of the PIP drag to dismiss info text shown when moving a PIP. -->
     <dimen name="pip_dismiss_text_bottom_margin">24dp</dimen>
 

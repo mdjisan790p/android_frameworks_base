@@ -35,10 +35,10 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
     private static final String CURRENT_PAGE = "current_page";
 
     private static final String TAG = "PagedTileLayout";
-    private static final int REVEAL_SCROLL_DURATION_MILLIS = 750;
+    private static final int REVEAL_SCROLL_DURATION_MILLIS = 400;
     private static final float BOUNCE_ANIMATION_TENSION = 1.3f;
-    private static final long BOUNCE_ANIMATION_DURATION = 450L;
-    private static final int TILE_ANIMATION_STAGGER_DELAY = 85;
+    private static final long BOUNCE_ANIMATION_DURATION = 300L;
+    private static final int TILE_ANIMATION_STAGGER_DELAY = 44;
     private static final Interpolator SCROLL_CUBIC = (t) -> {
         t -= 1.0f;
         return t * t * t + 1.0f;
@@ -66,6 +66,9 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
     private int mLastExcessHeight;
     private int mMinRows = 1;
     private int mMaxColumns = TileLayout.NO_MAX_COLUMNS;
+    private int mTileSizesVersion = -1;
+    private float mSquishinessFraction = 1f;
+    private Boolean mLastIsFirstPage;
 
     public PagedTileLayout(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -187,15 +190,37 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
     public void setListening(boolean listening, UiEventLogger uiEventLogger) {
         if (mListening == listening) return;
         mListening = listening;
+        if (listening && QsTileSizes.refresh(getContext())) {
+            // Sizes/rows changed while QS was closed (edit screen, user
+            // switch): redistribute once now, never per frame.
+            mDistributeTiles = true;
+            requestLayout();
+        }
         updateListening();
     }
 
     @Override
     public void setSquishinessFraction(float squishinessFraction) {
-        int nPages = mPages.size();
-        for (int i = 0; i < nPages; i++) {
-            mPages.get(i).setSquishinessFraction(squishinessFraction);
+        mSquishinessFraction = squishinessFraction;
+        // Only attached pages are on screen during expansion; offscreen
+        // pages get the current fraction when the pager instantiates them.
+        for (int i = 0; i < mPages.size(); i++) {
+            TileLayout page = mPages.get(i);
+            if (page.getParent() != null) {
+                page.setSquishinessFraction(squishinessFraction);
+            }
         }
+    }
+
+    @Override
+    public void setSmallLabelReveal(float fraction) {
+        for (int i = 0; i < mPages.size(); i++) {
+            mPages.get(i).setSmallLabelReveal(fraction);
+        }
+    }
+
+    public boolean isMixedTileSizesActive() {
+        return !mPages.isEmpty() && mPages.get(0).isMixedTileSizesActive();
     }
 
     private void updateListening() {
@@ -269,6 +294,9 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
                 .inflate(R.layout.qs_paged_page, this, false);
         page.setMinRows(mMinRows);
         page.setMaxColumns(mMaxColumns);
+        // Full QS pages get Android-17-style mixed tile sizes; QQS keeps its
+        // own layout class and is unaffected.
+        page.setMixedTileSizes(true);
         return page;
     }
 
@@ -303,6 +331,14 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
     @Override
     public void setExpansion(float expansion, float proposedTranslation) {
         mLastExpansion = expansion;
+        // Cheap in-memory version check so an edit-screen size/row change
+        // redistributes on the next expansion even without a remeasure.
+        int sizesVersion = QsTileSizes.getVersion(getContext());
+        if (sizesVersion != mTileSizesVersion) {
+            mTileSizesVersion = sizesVersion;
+            mDistributeTiles = true;
+            requestLayout();
+        }
         updateSelected();
     }
 
@@ -336,18 +372,48 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
     private void distributeTiles() {
         emptyAndInflateOrRemovePages();
 
-        final int tileCount = mPages.get(0).maxTiles();
         if (DEBUG) Log.d(TAG, "Distributing tiles");
-        int index = 0;
         final int NT = mTiles.size();
+        if (!mPages.get(0).isMixedTileSizesActive()) {
+            final int tileCount = mPages.get(0).maxTiles();
+            int index = 0;
+            for (int i = 0; i < NT; i++) {
+                if (mPages.get(index).mRecords.size() == tileCount) index++;
+                mPages.get(index).setTileIndexOffset(i - mPages.get(index).mRecords.size());
+                mPages.get(index).addTile(mTiles.get(i));
+            }
+            return;
+        }
+        // Mixed sizes: pack by grid units so wide tiles never overflow a page.
+        final int rows = Math.max(1, mPages.get(0).mRows);
+        int page = 0;
+        int row = 0;
+        int unit = 0;
         for (int i = 0; i < NT; i++) {
             TileRecord tile = mTiles.get(i);
-            if (mPages.get(index).mRecords.size() == tileCount) index++;
-            if (DEBUG) {
-                Log.d(TAG, "Adding " + tile.tile.getClass().getSimpleName() + " to "
-                        + index);
+            int span = TileLayout.spanForTile(getContext(), tile, i);
+            if (unit + span > TileLayout.MIXED_UNITS) {
+                row++;
+                unit = 0;
             }
-            mPages.get(index).addTile(tile);
+            if (row >= rows) {
+                page++;
+                row = 0;
+                unit = 0;
+            }
+            if (page >= mPages.size()) {
+                // getNumPages simulation disagreed; grow rather than drop tiles.
+                mPages.add(createTileLayout());
+                mPages.get(page).mRows = rows;
+                mPageIndicator.setNumPages(mPages.size());
+                setAdapter(mAdapter);
+                mAdapter.notifyDataSetChanged();
+            }
+            if (mPages.get(page).mRecords.isEmpty()) {
+                mPages.get(page).setTileIndexOffset(i);
+            }
+            mPages.get(page).addTile(tile);
+            unit += span;
         }
     }
 
@@ -428,6 +494,13 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
 
         final int nTiles = mTiles.size();
+        // A per-tile size edit in the customizer changes packing without
+        // changing the tile list; redistribute when the sizes version moves.
+        int sizesVersion = QsTileSizes.getVersion(getContext());
+        if (sizesVersion != mTileSizesVersion) {
+            mTileSizesVersion = sizesVersion;
+            mDistributeTiles = true;
+        }
         // If we have no reason to recalculate the number of rows, skip this step. In particular,
         // if the height passed by its parent is the same as the last time, we try not to remeasure.
         if (mDistributeTiles || mLastMaxHeight != MeasureSpec.getSize(heightMeasureSpec)
@@ -475,6 +548,27 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
      */
     public int getNumPages() {
         final int nTiles = mTiles.size();
+        if (mPages.get(0).isMixedTileSizesActive()) {
+            // Same unit packing as distributeTiles().
+            final int rows = Math.max(1, mPages.get(0).mRows);
+            int numPages = 1;
+            int row = 0;
+            int unit = 0;
+            for (int i = 0; i < nTiles; i++) {
+                int span = TileLayout.spanForTile(getContext(), mTiles.get(i), i);
+                if (unit + span > TileLayout.MIXED_UNITS) {
+                    row++;
+                    unit = 0;
+                }
+                if (row >= rows) {
+                    numPages++;
+                    row = 0;
+                    unit = 0;
+                }
+                unit += span;
+            }
+            return numPages;
+        }
         // We should always have at least one page, even if it's empty.
         int numPages = Math.max(nTiles / mPages.get(0).maxTiles(), 1);
 
@@ -579,8 +673,29 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
                     mPageIndicatorPosition = position + positionOffset;
                     mPageIndicator.setLocation(mPageIndicatorPosition);
                     if (mPageListener != null) {
-                        mPageListener.onPageChanged(positionOffsetPixels == 0 &&
-                                (isLayoutRtl() ? position == mPages.size() - 1 : position == 0));
+                        boolean isFirst = positionOffsetPixels == 0 &&
+                                (isLayoutRtl() ? position == mPages.size() - 1 : position == 0);
+                        if (mLastIsFirstPage == null || mLastIsFirstPage != isFirst) {
+                            mLastIsFirstPage = isFirst;
+                            mPageListener.onPageChanged(isFirst);
+                        }
+                    }
+                }
+
+                @Override
+                public void onPageScrollStateChanged(int state) {
+                    // Cache each attached page in a hardware layer only while
+                    // it is being swiped, so the pager translates a texture
+                    // instead of redrawing every tile per frame. Cleared at
+                    // idle: no GPU memory held while QS is closed.
+                    int layerType = state == ViewPager.SCROLL_STATE_IDLE
+                            ? View.LAYER_TYPE_NONE : View.LAYER_TYPE_HARDWARE;
+                    for (int i = 0; i < mPages.size(); i++) {
+                        TileLayout page = mPages.get(i);
+                        if (page.getParent() != null
+                                && page.getLayerType() != layerType) {
+                            page.setLayerType(layerType, null);
+                        }
                     }
                 }
             };
@@ -604,6 +719,7 @@ public class PagedTileLayout extends ViewPager implements QSTileLayout {
                 container.removeView(view);
             }
             container.addView(view);
+            mPages.get(position).setSquishinessFraction(mSquishinessFraction);
             updateListening();
             return view;
         }

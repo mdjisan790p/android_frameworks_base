@@ -20,16 +20,16 @@
     <bool name="config_enableShellMainThread">false</bool>
 
     <!-- Animation duration for PIP when entering. -->
-    <integer name="config_pipEnterAnimationDuration">425</integer>
+    <integer name="config_pipEnterAnimationDuration">422</integer>
 
     <!-- Animation duration for PIP when exiting. -->
-    <integer name="config_pipExitAnimationDuration">250</integer>
+    <integer name="config_pipExitAnimationDuration">244</integer>
 
     <!-- Animation duration for resizing of PIP. -->
     <integer name="config_pipResizeAnimationDuration">425</integer>
 
     <!-- Animation duration for crossfading of PIP (specifically to fade out the layer on top). -->
-    <integer name="config_pipCrossfadeAnimationDuration">150</integer>
+    <integer name="config_pipCrossfadeAnimationDuration">144</integer>
 
     <!-- Allow dragging the PIP to a location to close it -->
     <bool name="config_pipEnableDismissDragToEdge">true</bool>
@@ -47,7 +47,7 @@
     <bool name="config_pipEnableEnterSplitButton">false</bool>
 
     <!-- Animation duration when using long press on recents to dock -->
-    <integer name="long_press_dock_anim_duration">250</integer>
+    <integer name="long_press_dock_anim_duration">244</integer>
 
     <!-- Animation duration for translating of one handed when trigger / dismiss. -->
     <integer name="config_one_handed_translate_animation_duration">600</integer>
@@ -62,12 +62,15 @@
      when the PIP menu is shown in center. -->
     <string translatable="false" name="pip_menu_bounds">"596 280 1324 690"</string>
 
-    <!-- Animation duration when exit starting window: fade out icon -->
-    <integer name="starting_window_app_reveal_icon_fade_out_duration">133</integer>
-
-    <!-- Animation duration when exit starting window: reveal app -->
-    <integer name="starting_window_app_reveal_anim_delay">83</integer>
-
-    <!-- Animation duration when exit starting window: reveal app -->
-    <integer name="starting_window_app_reveal_anim_duration">266</integer>
+    <!-- Xandroid (Hot 30i X669C, 90Hz, frame=11.11ms): stock splash
+         exit was 133/83/266 = max(133, 83+266) = 349ms of radial
+         reveal AFTER the app first frame is already drawn under it,
+         i.e. pure perceived launch delay. Frame-aligned and shorter:
+         icon fade 111ms (10f), reveal delay 44ms (4f), reveal 200ms
+         (18f), total 244ms (22f) - still an 18-frame reveal at 90Hz,
+         ~105ms sooner to a fully visible app. Reader:
+         SplashScreenExitAnimation constructor. -->
+    <integer name="starting_window_app_reveal_icon_fade_out_duration">111</integer>
+    <integer name="starting_window_app_reveal_anim_delay">44</integer>
+    <integer name="starting_window_app_reveal_anim_duration">200</integer>
 </resources>

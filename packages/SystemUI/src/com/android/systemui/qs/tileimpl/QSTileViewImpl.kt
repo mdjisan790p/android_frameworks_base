@@ -24,6 +24,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.content.res.Resources.ID_NULL
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.service.quicksettings.Tile
 import android.text.TextUtils
@@ -85,6 +86,10 @@ open class QSTileViewImpl @JvmOverloads constructor(
             updateHeight()
         }
 
+    // Dynamic (Monet) colors: active follows android:colorAccent
+    // (system_accent1 via Theme.DeviceDefault), inactive follows the QS
+    // theme offStateColor (surface_light / system_neutral1_800 at night),
+    // so tiles track wallpaper / Colors selection like stock Android 12.
     private val colorActive = Utils.getColorAttrDefaultColor(context,
             android.R.attr.colorAccent)
     private val colorInactive = Utils.getColorAttrDefaultColor(context, R.attr.offStateColor)
@@ -105,7 +110,7 @@ open class QSTileViewImpl @JvmOverloads constructor(
 
     private lateinit var label: TextView
     protected lateinit var secondaryLabel: TextView
-    private lateinit var labelContainer: IgnorableChildLinearLayout
+    protected lateinit var labelContainer: IgnorableChildLinearLayout
     protected lateinit var sideView: ViewGroup
     private lateinit var customDrawableView: ImageView
     private lateinit var chevronView: ImageView
@@ -138,6 +143,8 @@ open class QSTileViewImpl @JvmOverloads constructor(
     private var lastVisibility = View.VISIBLE
 
     private val locInScreen = IntArray(2)
+    private var iconOnly = false
+    private var smallLabelReveal = 0f
     private var vertical = false
     private val forceHideCheveron = true
     private var labelHide = false
@@ -170,22 +177,72 @@ open class QSTileViewImpl @JvmOverloads constructor(
         updateResources()
     }
 
+    /** Small-tile name below the card (stock style); edit grid opts out. */
+    protected open fun smallLabelBelowCard(): Boolean = true
+
+    private fun labelBelowCard(): Boolean = iconOnly && smallLabelBelowCard()
+
+    /**
+     * Xandroid mixed QS sizes: small tiles are a card with only a centred
+     * icon and the name below the card, outside it (stock style); no side
+     * (chevron/custom) view. Wide tiles keep label inside + side view.
+     * Content description is untouched, so accessibility still names the tile.
+     */
+    open fun setIconOnly(iconOnly: Boolean) {
+        if (this.iconOnly == iconOnly) return
+        this.iconOnly = iconOnly
+        labelContainer.visibility = VISIBLE
+        sideView.visibility = if (iconOnly) GONE else VISIBLE
+        secondaryLabel.visibility = if (iconOnly || TextUtils.isEmpty(secondaryLabel.text)) {
+            GONE
+        } else {
+            VISIBLE
+        }
+        updateResources()
+        updateTileBackground()
+        if (lastState != INVALID) {
+            setLabelColor(getLabelColorForState(lastState))
+        }
+    }
+
+    /**
+     * Name reveal fraction from the extra-pull gesture. The name now sits
+     * below the card permanently, so this no longer hides it; kept as the
+     * QSFragment listener target.
+     */
+    open fun setSmallLabelReveal(fraction: Float) {
+        val clamped = fraction.coerceIn(0f, 1f)
+        if (smallLabelReveal == clamped) return
+        smallLabelReveal = clamped
+        applySmallLabelReveal()
+    }
+
+    private fun applySmallLabelReveal() {
+        // Name below the card is always shown; no reveal offset.
+        labelContainer.alpha = 1f
+        labelContainer.translationY = 0f
+        _icon.translationY = 0f
+    }
+
     override fun resetOverride() {
         heightOverride = HeightOverrideable.NO_OVERRIDE
         updateHeight()
     }
 
     fun updateResources() {
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, labelSize)
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                if (labelBelowCard()) minOf(labelSize, 11f)
+                else if (iconOnly) minOf(labelSize, 12f) else labelSize)
         secondaryLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, labelSize)
 
-        val iconSize = context.resources.getDimensionPixelSize(R.dimen.qs_icon_size)
+        val iconSize = context.resources.getDimensionPixelSize(
+                if (iconOnly) R.dimen.qs_small_tile_icon_size else R.dimen.qs_icon_size)
         _icon.layoutParams.apply {
             height = iconSize
             width = iconSize
         }
 
-        if (vertical) {
+        if (vertical || iconOnly) {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
         } else {
@@ -193,17 +250,79 @@ open class QSTileViewImpl @JvmOverloads constructor(
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
         }
 
-        if (labelHide)
+        if (labelHide || iconOnly)
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
 
         val padding = resources.getDimensionPixelSize(R.dimen.qs_tile_padding)
         val startPadding = if (vertical) padding else resources.getDimensionPixelSize(R.dimen.qs_tile_start_padding)
-        setPaddingRelative(startPadding, padding, padding, padding)
+        if (labelBelowCard()) {
+            // Icon centred in the card area (cell height minus the label
+            // area below it); the label container margin in the block below
+            // pushes the name under the card.
+            gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+            val cardHeight = resources.getDimensionPixelSize(R.dimen.qs_small_tile_height) -
+                    resources.getDimensionPixelSize(R.dimen.qs_small_tile_label_height)
+            setPaddingRelative(0, (cardHeight - iconSize) / 2, 0, 0)
+        } else if (iconOnly) {
+            setPaddingRelative(0, 0, 0, 0)
+        } else {
+            setPaddingRelative(startPadding, padding, padding, padding)
+        }
 
         val labelMargin = if (vertical) 0 else resources.getDimensionPixelSize(R.dimen.qs_label_container_margin)
-        (labelContainer.layoutParams as MarginLayoutParams).apply {
-            marginStart = labelMargin
+        (labelContainer.layoutParams as LinearLayout.LayoutParams).apply {
+            if (iconOnly) {
+                width = LinearLayout.LayoutParams.WRAP_CONTENT
+                weight = 0f
+                gravity = Gravity.CENTER_HORIZONTAL
+                marginStart = 0
+                marginEnd = 0
+                topMargin = if (labelBelowCard()) {
+                    val cardHeight =
+                            resources.getDimensionPixelSize(R.dimen.qs_small_tile_height) -
+                            resources.getDimensionPixelSize(R.dimen.qs_small_tile_label_height)
+                    // Name starts just below the card (+2dp gap).
+                    cardHeight - paddingTop - iconSize +
+                            (2 * resources.displayMetrics.density).toInt()
+                } else {
+                    0
+                }
+            } else if (!vertical) {
+                width = 0
+                weight = 1f
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                marginStart = labelMargin
+                topMargin = 0
+            } else {
+                topMargin = 0
+            }
         }
+        if (iconOnly) {
+            label.gravity = Gravity.CENTER
+            label.ellipsize = TextUtils.TruncateAt.END
+            label.maxLines = if (labelBelowCard()) 2 else 1
+            label.includeFontPadding = !labelBelowCard()
+            label.maxWidth = ((if (labelBelowCard()) 72 else 68) *
+                    resources.displayMetrics.density).toInt()
+            labelContainer.importantForAccessibility =
+                    View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        } else if (!vertical) {
+            label.gravity = Gravity.START
+            label.ellipsize = TextUtils.TruncateAt.MARQUEE
+            label.maxLines = 1
+            label.includeFontPadding = true
+            label.maxWidth = Int.MAX_VALUE
+            labelContainer.importantForAccessibility =
+                    View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+        if (!iconOnly && vertical) {
+            label.maxLines = 1
+            label.includeFontPadding = true
+            label.maxWidth = Int.MAX_VALUE
+            labelContainer.importantForAccessibility =
+                    View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+        applySmallLabelReveal()
 
         (sideView.layoutParams as MarginLayoutParams).apply {
             marginStart = labelMargin
@@ -269,9 +388,15 @@ open class QSTileViewImpl @JvmOverloads constructor(
         // Limit how much we affect the height, so we don't have rounding artifacts when the tile
         // is too short.
         val constrainedSquishiness = 0.1f + squishinessFraction * 0.9f
-        bottom = top + (actualHeight * constrainedSquishiness).toInt()
-        scrollY = (actualHeight - height) / if (vertical) 7 else 2
-        label.alpha = if (!vertical) 1.0f else Math.pow(squishinessFraction.toDouble(), 7.0).toFloat()
+        // Only touch properties that actually changed: setters invalidate,
+        // and this runs per expansion frame for every tile.
+        val newBottom = top + (actualHeight * constrainedSquishiness).toInt()
+        if (bottom != newBottom) bottom = newBottom
+        val newScrollY = (actualHeight - height) / if (vertical) 7 else 2
+        if (scrollY != newScrollY) scrollY = newScrollY
+        val newLabelAlpha = if (!vertical) 1.0f
+                else Math.pow(squishinessFraction.toDouble(), 7.0).toFloat()
+        if (label.alpha != newLabelAlpha) label.alpha = newLabelAlpha
     }
 
     override fun updateAccessibilityOrder(previousView: View?): View {
@@ -331,7 +456,11 @@ open class QSTileViewImpl @JvmOverloads constructor(
 
     override fun setClickable(clickable: Boolean) {
         super.setClickable(clickable)
-        background = if (clickable && showRippleEffect) {
+        updateTileBackground()
+    }
+
+    private fun updateTileBackground() {
+        val base: Drawable = if (isClickable && showRippleEffect) {
             ripple.also {
                 // In case that the colorBackgroundDrawable was used as the background, make sure
                 // it has the correct callback instead of null
@@ -339,6 +468,13 @@ open class QSTileViewImpl @JvmOverloads constructor(
             }
         } else {
             colorBackgroundDrawable
+        }
+        // Small tile: card background stops above the name below it.
+        background = if (labelBelowCard()) {
+            InsetDrawable(base, 0, 0, 0,
+                    resources.getDimensionPixelSize(R.dimen.qs_small_tile_label_height))
+        } else {
+            base
         }
     }
 
@@ -484,11 +620,12 @@ open class QSTileViewImpl @JvmOverloads constructor(
         }
         if (!Objects.equals(secondaryLabel.text, state.secondaryLabel)) {
             secondaryLabel.text = state.secondaryLabel
-            secondaryLabel.visibility = if (TextUtils.isEmpty(state.secondaryLabel)) {
-                GONE
-            } else {
-                VISIBLE
-            }
+            secondaryLabel.visibility =
+                    if (iconOnly || TextUtils.isEmpty(state.secondaryLabel)) {
+                        GONE
+                    } else {
+                        VISIBLE
+                    }
         }
 
         // Colors
@@ -532,6 +669,9 @@ open class QSTileViewImpl @JvmOverloads constructor(
         loadSideViewDrawableIfNecessary(state)
 
         label.isEnabled = !state.disabledByPolicy
+        // CustomizeTileView hides the label container outright; re-apply so
+        // the icon does not keep the reveal-centring offset there.
+        applySmallLabelReveal()
 
         lastState = state.state
     }
@@ -622,6 +762,15 @@ open class QSTileViewImpl @JvmOverloads constructor(
     }
 
     private fun getLabelColorForState(state: Int): Int {
+        if (labelBelowCard()) {
+            // Name sits on the panel, not on the card: panel text colour in
+            // both states (active inverse would vanish on the dark panel).
+            return if (state == Tile.STATE_UNAVAILABLE) {
+                colorLabelUnavailable
+            } else {
+                colorLabelInactive
+            }
+        }
         return when (state) {
             Tile.STATE_ACTIVE -> colorLabelActive
             Tile.STATE_INACTIVE -> colorLabelInactive

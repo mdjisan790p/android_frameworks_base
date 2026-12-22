@@ -339,8 +339,10 @@ public class NavigationBarController implements
 
         try {
             wms.onOverlayChanged();
-        } catch (RemoteException e) {
-            // Do nothing.
+        } catch (RemoteException | SecurityException e) {
+            // Xandroid: onOverlayChanged can throw SecurityException
+            // (package android does not belong to SystemUI uid) and must not crash-loop SystemUI.
+            Log.w(TAG, "onOverlayChanged failed, navigation bar kept as-is", e);
         }
     }
 

@@ -124,6 +124,7 @@ public class SystemUIApplication extends Application implements
                 }
             }, bootCompletedFilter);
 
+
             IntentFilter localeChangedFilter = new IntentFilter(Intent.ACTION_LOCALE_CHANGED);
             registerReceiver(new BroadcastReceiver() {
                 @Override

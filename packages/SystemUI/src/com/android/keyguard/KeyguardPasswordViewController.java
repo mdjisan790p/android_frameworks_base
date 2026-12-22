@@ -71,6 +71,10 @@ public class KeyguardPasswordViewController
 
     private LockPatternUtils mLockPatternUtils;
 
+    // Xandroid quick-unlock state: one check at a time, dismiss once.
+    private boolean mQuickUnlockInFlight;
+    private boolean mQuickUnlockDismissed;
+
     private final OnEditorActionListener mOnEditorActionListener = (v, actionId, event) -> {
         // Check if this was the result of hitting the enter key
         final boolean isSoftImeEvent = event == null
@@ -202,6 +206,9 @@ public class KeyguardPasswordViewController
 
     @Override
     void resetState() {
+        if (!mQuickUnlockInFlight) {
+            mQuickUnlockDismissed = false;
+        }
         mPasswordEntry.setTextOperationUser(UserHandle.of(KeyguardUpdateMonitor.getCurrentUser()));
         mMessageAreaController.setMessage("");
         final boolean wasDisabled = mPasswordEntry.isEnabled();
@@ -333,12 +340,21 @@ public class KeyguardPasswordViewController
     private AsyncTask<?, ?, ?> validateQuickUnlock(final LockPatternUtils utils,
             final LockscreenCredential password,
             final int userId) {
+        // Xandroid: early-match + thread pool + dedupe, same as the
+        // PIN quick-unlock path (see KeyguardPinViewController). The
+        // progress callback fires only after gatekeeper verification
+        // passes; no security change.
+        if (mQuickUnlockInFlight || mQuickUnlockDismissed) {
+            return null;
+        }
+        mQuickUnlockInFlight = true;
         AsyncTask<Void, Void, Boolean> task = new AsyncTask<Void, Void, Boolean>() {
 
             @Override
             protected Boolean doInBackground(Void... args) {
                 try {
-                    return utils.checkCredential(password, userId, null);
+                    return utils.checkCredential(password, userId,
+                            () -> mView.post(() -> runQuickUnlock(true)));
                 } catch (RequestThrottledException ex) {
                     return false;
                 }
@@ -346,15 +362,17 @@ public class KeyguardPasswordViewController
 
             @Override
             protected void onPostExecute(Boolean result) {
+                mQuickUnlockInFlight = false;
                 runQuickUnlock(result);
             }
         };
-        task.execute();
+        task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
         return task;
     }
 
     private void runQuickUnlock(Boolean matched) {
-        if (matched) {
+        if (matched && !mQuickUnlockDismissed) {
+            mQuickUnlockDismissed = true;
             mKeyguardSecurityCallback.reportUnlockAttempt(userId, true, 0);
             mKeyguardSecurityCallback.dismiss(true, userId, SecurityMode.Password);
             mView.resetPasswordText(true, true);

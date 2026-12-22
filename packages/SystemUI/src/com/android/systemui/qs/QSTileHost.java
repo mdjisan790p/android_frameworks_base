@@ -147,6 +147,62 @@ public class QSTileHost implements QSHost, Tunable, PluginListener<QSFactory>, D
         mCustomTileStatePersister = customTileStatePersister;
 
         mainHandler.post(() -> {
+            // Xandroid v7 QS migration: defaults only apply when
+            // sysui_qs_tiles is unset. Existing DSU userdata already
+            // has a tile list from before afa/ramcleaner/frontflash
+            // existed, so they never appeared (v6). Insert the missing
+            // specs ONCE (flagged), before addTunable reads the
+            // setting; a later user removal is respected.
+            try {
+                int user = mUserTracker.getUserId();
+                if (mSecureSettings.getIntForUser(
+                        "xandroid_qs_tiles_v8", 0, user) == 0) {
+                    String setting = mSecureSettings.getStringForUser(
+                            TILES_SETTING, user);
+                    if (!TextUtils.isEmpty(setting)) {
+                        List<String> specs = new ArrayList<>(
+                                Arrays.asList(setting.split(",")));
+                        boolean changed = false;
+                        // Insert after flashlight (matching the
+                        // default-tile order), not at the end: an
+                        // existing list is long and end-appended
+                        // tiles land on a later QS page / look
+                        // missing, which is the v6 complaint.
+                        int insertAt = specs.indexOf("flashlight") + 1;
+                        if (insertAt <= 0) {
+                            insertAt = Math.min(3, specs.size());
+                        }
+                        // v8: also Eye Care ("night"), and move all
+                        // four into the first QS page (2 cols x 4 rows
+                        // = 8 tiles) even if an old list had them
+                        // further back; order matches the default list.
+                        for (String spec : new String[] {
+                                "afa", "ramcleaner", "frontflash", "night"}) {
+                            int at = specs.indexOf(spec);
+                            if (at < 0) {
+                                specs.add(insertAt++, spec);
+                                changed = true;
+                            } else if (at >= 8) {
+                                specs.remove(at);
+                                specs.add(insertAt++, spec);
+                                changed = true;
+                            } else if (at >= insertAt) {
+                                insertAt = at + 1;
+                            }
+                        }
+                        if (changed) {
+                            mSecureSettings.putStringForUser(TILES_SETTING,
+                                    TextUtils.join(",", specs), user);
+                            Log.d(TAG, "Xandroid QS tiles migrated: "
+                                    + specs);
+                        }
+                    }
+                    mSecureSettings.putIntForUser(
+                            "xandroid_qs_tiles_v8", 1, user);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Xandroid QS tile migration failed", e);
+            }
             // This is technically a hack to avoid circular dependency of
             // QSTileHost -> XXXTile -> QSTileHost. Posting ensures creation
             // finishes before creating any tiles.

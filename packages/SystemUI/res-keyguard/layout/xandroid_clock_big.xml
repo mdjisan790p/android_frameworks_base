@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Xandroid lock clock (operator redesign): huge centred stacked
+     HH over MM over AM/PM (e.g. 01 / 17 / PM), two-tone condensed
+     digits (hour white, minute + AM/PM grey), date centred above,
+     real steps + alarm cards below, split left/right so the centred
+     lock icon sits in the gap between them. Non-clickable so keyguard
+     swipe / unlock gestures pass through untouched.
+
+     Sizing for the 720x1612 (360x806dp) panel, measured from the
+     Roboto variable font at wdth=75/wght=500 (sans-serif-condensed-
+     medium): digit advance is exactly 0.5em and glyph height ~0.73em.
+     292dp text at textScaleX 0.96 therefore measures ~280dp wide
+     (40dp spare each side) with ~213dp tall glyphs, inside fixed
+     228dp line boxes (no clipping, ~15dp gap between glyph lines).
+     HH+MM+AM/PM boxes total 512dp; XandroidClockController translates
+     the root so that block is centred on the exact screen centre
+     (403dp), putting HH at 147dp, AM/PM ending at 659dp and the
+     cards at 671-729dp, clear of the status header, the lock icon
+     (centre 698dp, x 144-216dp, in the card gap) and the bottom
+     shortcuts (from 730dp). Fixed boxes keep the measured height
+     stable when date/cards go invisible on AOD and when the AM/PM
+     line is invisible in 24-hour format. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/xandroid_clock_big_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:gravity="center_horizontal"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:clickable="false"
+    android:focusable="false"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp">
+
+    <TextView
+        android:id="@+id/xandroid_clock_date"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/xandroid_clock_date_height"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="@dimen/xandroid_clock_date_margin_bottom"
+        android:gravity="center"
+        android:textSize="20dp"
+        android:fontFamily="sans-serif-medium"
+        android:letterSpacing="0.04"
+        android:textColor="#E6FFFFFF"
+        android:shadowColor="#66000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
+        android:includeFontPadding="false"
+        android:singleLine="true"
+        android:clickable="false"
+        android:focusable="false" />
+
+    <TextView
+        android:id="@+id/xandroid_clock_hour_big"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/xandroid_clock_big_line_height"
+        android:layout_gravity="center_horizontal"
+        android:gravity="center"
+        android:textSize="@dimen/xandroid_clock_big_text_size"
+        android:fontFamily="sans-serif-condensed-medium"
+        android:textScaleX="0.96"
+        android:textColor="#FFFFFFFF"
+        android:shadowColor="#66000000"
+        android:shadowDx="0"
+        android:shadowDy="3"
+        android:shadowRadius="6"
+        android:includeFontPadding="false"
+        android:letterSpacing="-0.01"
+        android:singleLine="true"
+        android:clickable="false"
+        android:focusable="false" />
+
+    <TextView
+        android:id="@+id/xandroid_clock_minute_big"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/xandroid_clock_big_line_height"
+        android:layout_gravity="center_horizontal"
+        android:gravity="center"
+        android:textSize="@dimen/xandroid_clock_big_text_size"
+        android:fontFamily="sans-serif-condensed-medium"
+        android:textScaleX="0.96"
+        android:textColor="#FFA7ADB5"
+        android:shadowColor="#66000000"
+        android:shadowDx="0"
+        android:shadowDy="3"
+        android:shadowRadius="6"
+        android:includeFontPadding="false"
+        android:letterSpacing="-0.01"
+        android:singleLine="true"
+        android:clickable="false"
+        android:focusable="false" />
+
+    <TextView
+        android:id="@+id/xandroid_clock_ampm_big"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/xandroid_clock_ampm_line_height"
+        android:layout_gravity="center_horizontal"
+        android:gravity="center"
+        android:textSize="@dimen/xandroid_clock_ampm_text_size"
+        android:fontFamily="sans-serif-condensed-medium"
+        android:textScaleX="0.96"
+        android:textColor="#FFA7ADB5"
+        android:shadowColor="#66000000"
+        android:shadowDx="0"
+        android:shadowDy="2"
+        android:shadowRadius="4"
+        android:includeFontPadding="false"
+        android:letterSpacing="0.22"
+        android:singleLine="true"
+        android:clickable="false"
+        android:focusable="false" />
+
+    <!-- Cards split around the centred lock icon: 88 + 88 spacer + 88
+         = 264dp centred, so cards sit at x 48-136dp and 224-312dp and
+         the lock icon (x 144-216dp) stays fully visible between them. -->
+    <LinearLayout
+        android:id="@+id/xandroid_clock_widgets"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal"
+        android:clickable="false"
+        android:focusable="false">
+
+        <LinearLayout
+            style="@style/XandroidClockWidgetCard"
+            android:layout_width="88dp"
+            android:layout_height="58dp"
+            android:layout_marginBottom="0dp">
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:src="@drawable/ic_steps"
+                android:tint="#FFFFFF"
+                android:importantForAccessibility="no" />
+            <TextView
+                android:id="@+id/xandroid_clock_steps"
+                style="@style/XandroidClockWidgetValue"
+                android:text="--" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="88dp"
+            android:layout_height="1dp"
+            android:clickable="false"
+            android:focusable="false" />
+
+        <LinearLayout
+            style="@style/XandroidClockWidgetCard"
+            android:layout_width="88dp"
+            android:layout_height="58dp"
+            android:layout_marginBottom="0dp">
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:src="@drawable/ic_alarm"
+                android:tint="#FFFFFF"
+                android:importantForAccessibility="no" />
+            <TextView
+                android:id="@+id/xandroid_clock_alarm"
+                style="@style/XandroidClockWidgetValue"
+                android:text="--:--" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

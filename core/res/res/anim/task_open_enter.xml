@@ -1,4 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?><!--
+<?xml version="1.0" encoding="utf-8"?><!-- Xandroid overlay: tuned for Infinix Hot 30i X669C (Helio G37, 90Hz).
+     Shorter frame-aligned durations, smaller scale travel, no dead
+     startOffset frames, fast_out_slow_in instead of the long-tail
+     fast_out_extra_slow_in. No blur. Gestural nav/recents untouched
+     (Launcher Quickstep remote animations are separate). -->
+<!--
 /*
 ** Copyright 2009, The Android Open Source Project
 **
@@ -28,7 +33,7 @@
         android:fillEnabled="true"
         android:fillBefore="true"
         android:fillAfter="true"
-        android:interpolator="@interpolator/fast_out_extra_slow_in"
+        android:interpolator="@interpolator/fast_out_slow_in"
         android:startOffset="0"
-        android:duration="500"/>
+        android:duration="333"/>
 </set>

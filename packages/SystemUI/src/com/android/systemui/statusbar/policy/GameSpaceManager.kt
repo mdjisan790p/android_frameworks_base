@@ -26,6 +26,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.os.PowerManager
+import android.database.ContentObserver
 import android.os.RemoteException
 import android.os.UserHandle
 import android.provider.Settings
@@ -46,10 +47,27 @@ class GameSpaceManager @Inject constructor(
     private val activityManager by lazy { ActivityManagerWrapper.getInstance() }
 
     private var activeGame: String? = null
+    // Sentinel distinct from null (no game) so the first check still
+    // sends one STOP, clearing any session left by a SystemUI restart.
+    private var lastDispatchedGame: String? = ""
     private var isRegistered = false
+    // Cached game list: checkForegroundApp runs on every task-stack
+    // change on the main looper; re-reading Settings + splitting the
+    // list there each time is binder IPC + allocation per app switch.
+    // The observer below is the only invalidation.
+    @Volatile private var cachedGameList: String? = null
+    @Volatile private var gameListLoaded = false
+    private val gameListObserver = object : ContentObserver(null) {
+        override fun onChange(selfChange: Boolean) {
+            gameListLoaded = false
+        }
+    }
 
     private val mTaskStackChangeListener = object : TaskStackChangeListener() {
         override fun onTaskStackChanged() {
+            // Coalesce bursts: one foreground check per settle, not
+            // one binder+Settings pass per stack-change callback.
+            handler.removeMessages(MSG_UPDATE_FOREGROUND_APP)
             handler.sendEmptyMessage(MSG_UPDATE_FOREGROUND_APP)
         }
     }
@@ -95,6 +113,10 @@ class GameSpaceManager @Inject constructor(
     private fun dispatchForegroundApp() {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         if (!pm.isInteractive && activeGame != null) return
+        // Only broadcast on a real start/stop transition; every
+        // task-stack change used to re-send GAME_START/STOP.
+        if (activeGame == lastDispatchedGame) return
+        lastDispatchedGame = activeGame
         val action = if (activeGame != null) ACTION_GAME_START else ACTION_GAME_STOP
         Intent(action).apply {
             setPackage(GAMESPACE_PACKAGE)
@@ -109,11 +131,15 @@ class GameSpaceManager @Inject constructor(
     }
 
     fun observe() {
-        if (isRegistered) {
-            activityManager.unregisterTaskStackListener(mTaskStackChangeListener)
-        }
+        // Idempotent: re-registering leaked a fresh SCREEN_OFF
+        // receiver + keyguard callback on every call (duplicate
+        // GAME_START/STOP broadcasts, never unregistered).
+        if (isRegistered) return
         activityManager.registerTaskStackListener(mTaskStackChangeListener)
-        isRegistered = true;
+        context.contentResolver.registerContentObserver(
+            Settings.System.getUriFor(Settings.System.GAMESPACE_GAME_LIST),
+            false, gameListObserver)
+        isRegistered = true
         handler.sendEmptyMessage(MSG_UPDATE_FOREGROUND_APP)
         context.registerReceiver(interactivityReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -131,10 +157,14 @@ class GameSpaceManager @Inject constructor(
 
     private fun checkGameList(packageName: String?): String? {
         packageName ?: return null
-        val games = Settings.System.getStringForUser(
-            context.contentResolver,
-            Settings.System.GAMESPACE_GAME_LIST,
-            UserHandle.USER_CURRENT)
+        if (!gameListLoaded) {
+            cachedGameList = Settings.System.getStringForUser(
+                context.contentResolver,
+                Settings.System.GAMESPACE_GAME_LIST,
+                UserHandle.USER_CURRENT)
+            gameListLoaded = true
+        }
+        val games = cachedGameList
 
         if (games.isNullOrEmpty())
             return null

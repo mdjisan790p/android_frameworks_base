@@ -44,6 +44,7 @@ import androidx.recyclerview.widget.RecyclerView.ViewHolder;
 import com.android.internal.logging.UiEventLogger;
 import com.android.systemui.R;
 import com.android.systemui.qs.QSEditEvent;
+import com.android.systemui.qs.QsTileSizes;
 import com.android.systemui.qs.QSTileHost;
 import com.android.systemui.qs.TileUtils;
 import com.android.systemui.qs.customize.TileAdapter.Holder;
@@ -154,6 +155,18 @@ public class TileAdapter extends RecyclerView.Adapter<Holder> implements TileSta
 
     public int getNumColumns() {
         return mNumColumns;
+    }
+
+    /** Edit grid units: portrait shows real mixed sizes on a 4-unit grid. */
+    public int getSpanCount() {
+        return mNumColumns == 2 ? 4 : mNumColumns;
+    }
+
+    private boolean isWideTile(int position) {
+        TileInfo info = mTiles.get(position);
+        if (info == null) return true;
+        // Default rule uses the tile's index among current tiles.
+        return QsTileSizes.isWide(mContext, info.spec, position - 1);
     }
 
     public ItemTouchHelper getItemTouchHelper() {
@@ -367,6 +380,9 @@ public class TileAdapter extends RecyclerView.Adapter<Holder> implements TileSta
         }
         info.state.expandedAccessibilityClassName = "";
 
+        // Current tiles show their real QS size; available tiles stay labelled.
+        boolean smallTile = mNumColumns == 2 && position < mEditIndex && !isWideTile(position);
+        holder.getTileAsCustomizeView().setIconOnly(smallTile);
         // The holder has a tileView, therefore this call is not null
         holder.getTileAsCustomizeView().changeState(info.state);
         holder.getTileAsCustomizeView().setShowAppLabel(position > mEditIndex && !info.isSystem);
@@ -383,10 +399,16 @@ public class TileAdapter extends RecyclerView.Adapter<Holder> implements TileSta
             @Override
             public void onClick(View v) {
                 int position = holder.getLayoutPosition();
+                if (position == RecyclerView.NO_POSITION) return;
                 if (position < mEditIndex) {
-                    if (canRemoveTiles()) {
-                        move(position, mEditIndex);
-                    }
+                    // Tap a current tile: toggle wide pill / small round.
+                    // Removal is drag to the remove area, as in Android 17 edit.
+                    TileInfo info = mTiles.get(position);
+                    boolean nowWide = QsTileSizes.toggle(
+                            mContext, info.spec, isWideTile(position));
+                    mSizeLookup.invalidateSpanIndexCache();
+                    notifyDataSetChanged();
+                    v.announceForAccessibility(nowWide ? "Wide tile" : "Small tile");
                 } else {
                     move(position, mEditIndex);
                 }
@@ -654,10 +676,16 @@ public class TileAdapter extends RecyclerView.Adapter<Holder> implements TileSta
         public int getSpanSize(int position) {
             final int type = getItemViewType(position);
             if (type == TYPE_EDIT || type == TYPE_DIVIDER || type == TYPE_HEADER) {
-                return mNumColumns;
-            } else {
+                return getSpanCount();
+            }
+            if (mNumColumns != 2) {
                 return 1;
             }
+            // Current tiles at real size; available tiles labelled wide.
+            if (position < mEditIndex) {
+                return isWideTile(position) ? 2 : 1;
+            }
+            return 2;
         }
     };
 
@@ -710,10 +738,22 @@ public class TileAdapter extends RecyclerView.Adapter<Holder> implements TileSta
             if (parent.getLayoutManager() == null) return;
 
             GridLayoutManager lm = ((GridLayoutManager) parent.getLayoutManager());
-            int column = ((GridLayoutManager.LayoutParams) view.getLayoutParams()).getSpanIndex();
+            GridLayoutManager.LayoutParams lp =
+                    (GridLayoutManager.LayoutParams) view.getLayoutParams();
+            int column = lp.getSpanIndex();
+            int spanSize = lp.getSpanSize();
 
             if (view instanceof TextView) {
                 super.getItemOffsets(outRect, view, parent, state);
+            } else if (lm.getSpanCount() == 4) {
+                // Mixed-size grid: half margin on every interior edge.
+                outRect.left = column > 0 ? mHalfMargin : 0;
+                outRect.right = column + spanSize < lm.getSpanCount() ? mHalfMargin : 0;
+                if (parent.isLayoutRtl()) {
+                    int tmp = outRect.left;
+                    outRect.left = outRect.right;
+                    outRect.right = tmp;
+                }
             } else {
                 if (column != 0 && column != lm.getSpanCount() - 1) {
                     // In a column that's not leftmost or rightmost (half of the margin between

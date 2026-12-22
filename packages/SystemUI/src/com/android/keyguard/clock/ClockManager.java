@@ -148,6 +148,10 @@ public final class ClockManager {
         Resources res = context.getResources();
 
         addBuiltinClock(() -> new DefaultClockController(res, layoutInflater, colorExtractor));
+        // Xandroid reference lock clock: default face when no custom clock is
+        // selected (see AvailableClocks.getClockPlugin). Selecting the stock
+        // Default face or another plugin still overrides it.
+        addBuiltinClock(() -> new XandroidClockController(res, layoutInflater, colorExtractor));
 
         // Store the size of the display for generation of clock preview.
         DisplayMetrics dm = res.getDisplayMetrics();
@@ -372,6 +376,9 @@ public final class ClockManager {
                     mCurrentUserObservable.getCurrentUser().getValue());
             if (name != null) {
                 plugin = mClocks.get(name);
+            } else {
+                // No custom face selected: Xandroid clock is the lock clock.
+                plugin = mClocks.get(XandroidClockController.class.getName());
             }
             return plugin;
         }

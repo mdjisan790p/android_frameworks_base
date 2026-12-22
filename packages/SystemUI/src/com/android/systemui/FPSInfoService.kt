@@ -138,6 +138,13 @@ class FPSInfoService @Inject constructor(
 
     private fun startReading() {
         if (fpsReadJob != null) return
+        // Started while asleep: onStartedGoingToSleep already fired
+        // (or never will), so gate here or the sysfs read loop and
+        // overlay window would run all night. onStartedWakingUp
+        // calls startReading again.
+        val wakefulness = wakefulnessLifecycle.wakefulness
+        if (wakefulness != WakefulnessLifecycle.WAKEFULNESS_AWAKE &&
+            wakefulness != WakefulnessLifecycle.WAKEFULNESS_WAKING) return
         if (fpsInfoView.parent == null) windowManager.addView(fpsInfoView, layoutParams)
         fpsReadJob = coroutineScope.launch {
             do {

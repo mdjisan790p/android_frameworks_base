@@ -142,7 +142,7 @@ public class QSCustomizerController extends ViewController<QSCustomizer>
         recyclerView.setAdapter(mTileAdapter);
         mTileAdapter.getItemTouchHelper().attachToRecyclerView(recyclerView);
         GridLayoutManager layout =
-                new GridLayoutManager(getContext(), mTileAdapter.getNumColumns()) {
+                new GridLayoutManager(getContext(), mTileAdapter.getSpanCount()) {
             @Override
             public void onInitializeAccessibilityNodeInfoForItem(RecyclerView.Recycler recycler,
                     RecyclerView.State state, View host, AccessibilityNodeInfoCompat info) {
@@ -199,7 +199,7 @@ public class QSCustomizerController extends ViewController<QSCustomizer>
         if (mTileAdapter.updateNumColumns()) {
             RecyclerView.LayoutManager lm = mView.getRecyclerView().getLayoutManager();
             if (lm instanceof GridLayoutManager) {
-                ((GridLayoutManager) lm).setSpanCount(mTileAdapter.getNumColumns());
+                ((GridLayoutManager) lm).setSpanCount(mTileAdapter.getSpanCount());
             }
         }
     }

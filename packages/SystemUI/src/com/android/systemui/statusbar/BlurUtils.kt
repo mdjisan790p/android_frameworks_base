@@ -65,7 +65,10 @@ open class BlurUtils @Inject constructor(
      * Translates a blur radius in pixels to a ratio between 0 to 1.
      */
     fun ratioOfBlurRadius(blur: Float): Float {
-        if (blur == 0f) {
+        // Xandroid: blur radii are 0 (blur hard-off). MathUtils.map over an
+        // empty [0, 0] range would produce NaN for any non-zero input and
+        // poison wallpaper zoom; no blur means no ratio.
+        if (blur == 0f || maxBlurRadius <= minBlurRadius) {
             return 0f
         }
         return MathUtils.map(minBlurRadius.toFloat(), maxBlurRadius.toFloat(),
@@ -111,9 +114,12 @@ open class BlurUtils @Inject constructor(
      * @return {@code true} when supported.
      */
     open fun supportsBlursOnWindows(): Boolean {
-        return CROSS_WINDOW_BLUR_SUPPORTED && !ActivityManager.isLowRamDeviceStatic() &&
-                crossWindowBlurListeners.isCrossWindowBlurEnabled() &&
-                !SystemProperties.getBoolean("persist.sysui.disableBlur", false)
+        // Xandroid: no window blur anywhere (solid surfaces only).
+        // PowerVR has no real blur; a fake/translucent pass only
+        // costs GPU while the shade is open. Returning false makes
+        // every caller take its opaque path and keeps the closed
+        // panel at zero rendering cost.
+        return false
     }
 
     override fun dump(fd: FileDescriptor, pw: PrintWriter, args: Array<out String>) {

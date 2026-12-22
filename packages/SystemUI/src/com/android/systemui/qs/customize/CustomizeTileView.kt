@@ -30,6 +30,16 @@ class CustomizeTileView(
     icon: QSIconView
 ) : QSTileViewImpl(context, icon, collapsed = false) {
 
+    private var iconOnlyState = false
+
+    // Edit grid keeps the icon-only card; no name below it there.
+    override fun smallLabelBelowCard(): Boolean = false
+
+    override fun setIconOnly(iconOnly: Boolean) {
+        iconOnlyState = iconOnly
+        super.setIconOnly(iconOnly)
+    }
+
     var showAppLabel = false
         set(value) {
             field = value
@@ -47,6 +57,11 @@ class CustomizeTileView(
         showRippleEffect = false
         secondaryLabel.visibility = getVisibilityState(state.secondaryLabel)
         if (!showSideView) sideView.visibility = GONE
+        if (iconOnlyState) {
+            // Small (round) tile in the edit grid: icon only, like full QS.
+            labelContainer.visibility = GONE
+            sideView.visibility = GONE
+        }
     }
 
     private fun getVisibilityState(text: CharSequence?): Int {

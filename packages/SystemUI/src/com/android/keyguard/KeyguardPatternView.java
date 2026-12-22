@@ -81,17 +81,19 @@ public class KeyguardPatternView extends KeyguardInputView
 
     public KeyguardPatternView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        // Xandroid: disappear gates keyguardDone; shorten the serial
+        // stagger+duration like the PIN pad (see KeyguardPINView).
         mAppearAnimationUtils = new AppearAnimationUtils(context,
-                AppearAnimationUtils.DEFAULT_APPEAR_DURATION, 1.5f /* translationScale */,
-                2.0f /* delayScale */, AnimationUtils.loadInterpolator(
+                178, 1.5f /* translationScale */,
+                1.0f /* delayScale */, AnimationUtils.loadInterpolator(
                         mContext, android.R.interpolator.linear_out_slow_in));
         mDisappearAnimationUtils = new DisappearAnimationUtils(context,
-                125, 1.2f /* translationScale */,
-                0.6f /* delayScale */, AnimationUtils.loadInterpolator(
+                100, 1.2f /* translationScale */,
+                0.35f /* delayScale */, AnimationUtils.loadInterpolator(
                         mContext, android.R.interpolator.fast_out_linear_in));
         mDisappearAnimationUtilsLocked = new DisappearAnimationUtils(context,
-                (long) (125 * DISAPPEAR_MULTIPLIER_LOCKED), 1.2f /* translationScale */,
-                0.6f /* delayScale */, AnimationUtils.loadInterpolator(
+                (long) (100 * DISAPPEAR_MULTIPLIER_LOCKED), 1.2f /* translationScale */,
+                0.35f /* delayScale */, AnimationUtils.loadInterpolator(
                 mContext, android.R.interpolator.fast_out_linear_in));
     }
 
@@ -160,7 +162,7 @@ public class KeyguardPatternView extends KeyguardInputView
         enableClipping(false);
         setAlpha(1f);
         setTranslationY(mAppearAnimationUtils.getStartTranslation());
-        AppearAnimationUtils.startTranslationYAnimation(this, 0 /* delay */, 500 /* duration */,
+        AppearAnimationUtils.startTranslationYAnimation(this, 0 /* delay */, 300 /* duration */,
                 0, mAppearAnimationUtils.getInterpolator(),
                 getAnimationListener(InteractionJankMonitor.CUJ_LOCKSCREEN_PATTERN_APPEAR));
         mAppearAnimationUtils.startAnimation2d(
@@ -184,7 +186,7 @@ public class KeyguardPatternView extends KeyguardInputView
         enableClipping(false);
         setTranslationY(0);
         AppearAnimationUtils.startTranslationYAnimation(this, 0 /* delay */,
-                (long) (300 * durationMultiplier),
+                (long) (222 * durationMultiplier),
                 -mDisappearAnimationUtils.getStartTranslation(),
                 mDisappearAnimationUtils.getInterpolator(),
                 getAnimationListener(InteractionJankMonitor.CUJ_LOCKSCREEN_PATTERN_DISAPPEAR));

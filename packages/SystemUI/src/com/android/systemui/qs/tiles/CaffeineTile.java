@@ -65,6 +65,28 @@ public class CaffeineTile extends QSTileImpl<BooleanState> {
     private CountDownTimer mCountdownTimer = null;
     public long mLastClickTime = -1;
     private final Receiver mReceiver = new Receiver();
+    private boolean mReceiverRegistered;
+    private boolean mListening;
+
+    private void acquireWakeLock() {
+        if (!mWakeLock.isHeld()) {
+            mWakeLock.acquire();
+        }
+        if (!mReceiverRegistered) {
+            mReceiver.init();
+            mReceiverRegistered = true;
+        }
+    }
+
+    private void releaseWakeLock() {
+        if (mWakeLock.isHeld()) {
+            mWakeLock.release();
+        }
+        if (mReceiverRegistered) {
+            mReceiver.destroy();
+            mReceiverRegistered = false;
+        }
+    }
 
     @Inject
     public CaffeineTile(
@@ -81,7 +103,9 @@ public class CaffeineTile extends QSTileImpl<BooleanState> {
                 statusBarStateController, activityStarter, qsLogger);
         mWakeLock = mContext.getSystemService(PowerManager.class).newWakeLock(
                 PowerManager.FULL_WAKE_LOCK, "CaffeineTile");
-        mReceiver.init();
+        // Screen-off receiver is registered only while the
+        // wakelock is held (acquireWakeLock), not for the tile's
+        // whole lifetime in the QS list.
     }
 
     @Override
@@ -93,14 +117,16 @@ public class CaffeineTile extends QSTileImpl<BooleanState> {
     protected void handleDestroy() {
         super.handleDestroy();
         stopCountDown();
-        mReceiver.destroy();
-        if (mWakeLock.isHeld()) {
-            mWakeLock.release();
-        }
+        releaseWakeLock();
     }
 
     @Override
     public void handleSetListening(boolean listening) {
+        mListening = listening;
+        if (listening) {
+            // Countdown label may be stale from panel-closed ticks.
+            refreshState();
+        }
     }
 
     @Override
@@ -117,22 +143,22 @@ public class CaffeineTile extends QSTileImpl<BooleanState> {
                 mDuration = -1;
                 stopCountDown();
                 if (mWakeLock.isHeld()) {
-                    mWakeLock.release();
+                    releaseWakeLock();
                 }
             } else {
                 // change duration
                 startCountDown(DURATIONS[mDuration]);
                 if (!mWakeLock.isHeld()) {
-                    mWakeLock.acquire();
+                    acquireWakeLock();
                 }
             }
         } else {
             // toggle
             if (mWakeLock.isHeld()) {
-                mWakeLock.release();
+                releaseWakeLock();
                 stopCountDown();
             } else {
-                mWakeLock.acquire();
+                acquireWakeLock();
                 mDuration = 0;
                 startCountDown(DURATIONS[mDuration]);
             }
@@ -148,7 +174,7 @@ public class CaffeineTile extends QSTileImpl<BooleanState> {
                 return;
             }
         } else {
-            mWakeLock.acquire();
+            acquireWakeLock();
         }
         mDuration = INFINITE_DURATION_INDEX;
         startCountDown(DURATIONS[INFINITE_DURATION_INDEX]);
@@ -181,13 +207,18 @@ public class CaffeineTile extends QSTileImpl<BooleanState> {
             @Override
             public void onTick(long millisUntilFinished) {
                 mSecondsRemaining = (int) (millisUntilFinished / 1000);
-                refreshState();
+                // The remaining-time label is only visible with the
+                // panel open; do not rebuild tile state every second
+                // while it is closed. Expiry (onFinish) is unaffected.
+                if (mListening) {
+                    refreshState();
+                }
             }
 
             @Override
             public void onFinish() {
                 if (mWakeLock.isHeld())
-                    mWakeLock.release();
+                    releaseWakeLock();
                 refreshState();
             }
 
@@ -236,7 +267,10 @@ public class CaffeineTile extends QSTileImpl<BooleanState> {
         }
 
         public void destroy() {
-            mContext.unregisterReceiver(this);
+            try {
+                mContext.unregisterReceiver(this);
+            } catch (IllegalArgumentException ignored) {
+            }
         }
 
         @Override
@@ -246,7 +280,7 @@ public class CaffeineTile extends QSTileImpl<BooleanState> {
                 // disable caffeine if user force off (power button)
                 stopCountDown();
                 if (mWakeLock.isHeld())
-                    mWakeLock.release();
+                    releaseWakeLock();
                 refreshState();
             }
         }

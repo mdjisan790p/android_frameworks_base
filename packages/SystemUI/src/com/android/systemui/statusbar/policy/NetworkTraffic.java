@@ -37,6 +37,7 @@ import android.net.TrafficStats;
 import android.os.Handler;
 import android.os.INetworkManagementService;
 import android.os.Message;
+import android.os.PowerManager;
 import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.os.SystemClock;
@@ -50,6 +51,7 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewParent;
 import android.widget.TextView;
 
 import lineageos.providers.LineageSettings;
@@ -131,6 +133,18 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
     protected boolean mConnectionAvailable = true;
     private boolean mChipVisible;
 
+    // Idle gating: the periodic refresh (TrafficStats + a netd
+    // tethering-stats binder call + setText on the main thread)
+    // runs only while this indicator can actually be seen --
+    // enabled for this location, attached, screen on, a connection
+    // present, and no ancestor hidden (QS panel closed / expanded
+    // header gone). Screen, connectivity and ancestor-visibility
+    // events restart it; nothing ticks while any gate is closed.
+    private PowerManager mPowerManager;
+    private boolean mScreenOn = true;
+    private boolean mReceiverRegistered;
+    private boolean mPeriodicRunning;
+
     public NetworkTraffic(Context context) {
         this(context, null);
     }
@@ -144,6 +158,8 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
         mContext = context;
         mConnectivityManager =
                 (ConnectivityManager) mContext.getSystemService(Context.CONNECTIVITY_SERVICE);
+        mPowerManager =
+                (PowerManager) mContext.getSystemService(Context.POWER_SERVICE);
     }
 
     @Override
@@ -163,10 +179,8 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
             tunerService.addTunable(this, NETWORK_TRAFFIC_TEXT_SIZE);
 
             mConnectionAvailable = mConnectivityManager.getActiveNetworkInfo() != null;
-
-            IntentFilter filter = new IntentFilter();
-            filter.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
-            mContext.registerReceiver(mIntentReceiver, filter, null, mTrafficHandler);
+            mScreenOn = mPowerManager == null || mPowerManager.isInteractive();
+            updateReceiverRegistration();
         }
         updateViews();
     }
@@ -175,16 +189,90 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         clearHandlerCallbacks();
+        mPeriodicRunning = false;
         if (mAttached) {
-            mContext.unregisterReceiver(mIntentReceiver);
-            Dependency.get(TunerService.class).removeTunable(this);
             mAttached = false;
+            updateReceiverRegistration();
+            Dependency.get(TunerService.class).removeTunable(this);
         }
+    }
+
+    // Ancestor visibility flips (QS panel open/close, shade
+    // show/hide) are dispatched to children; use them as the
+    // panel-visible signal instead of polling.
+    @Override
+    public void dispatchVisibilityChanged(View changedView, int visibility) {
+        super.dispatchVisibilityChanged(changedView, visibility);
+        // Only act on a gate transition; visibility dispatches that
+        // change nothing must not disturb the running refresh.
+        if (canTick() != mPeriodicRunning) {
+            updateViews();
+        }
+    }
+
+    /** Connectivity/screen receiver exists only while this
+     *  instance is the enabled location and attached. */
+    private void updateReceiverRegistration() {
+        boolean want = mAttached && mEnabled;
+        if (want && !mReceiverRegistered) {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
+            mContext.registerReceiver(mIntentReceiver, filter, null, mTrafficHandler);
+            mReceiverRegistered = true;
+        } else if (!want && mReceiverRegistered) {
+            mContext.unregisterReceiver(mIntentReceiver);
+            mReceiverRegistered = false;
+        }
+    }
+
+    /** Whether a user could see this indicator right now. The
+     *  view's own visibility is deliberately not checked: auto-hide
+     *  sets it GONE below the threshold and the tick is what
+     *  notices traffic rising above it again. */
+    protected boolean isTrafficUiVisible() {
+        if (getWindowVisibility() != VISIBLE) {
+            return false;
+        }
+        ViewParent parent = getParent();
+        while (parent instanceof View) {
+            if (((View) parent).getVisibility() != VISIBLE) {
+                return false;
+            }
+            parent = parent.getParent();
+        }
+        return true;
+    }
+
+    private boolean canTick() {
+        return mEnabled && mAttached && mScreenOn && mConnectionAvailable
+                && isTrafficUiVisible();
+    }
+
+    /** Called after mEnabled changes (location tuning). */
+    protected void onEnabledChanged() {
+        if (mEnabled) {
+            mConnectionAvailable =
+                    mConnectivityManager.getActiveNetworkInfo() != null;
+            mScreenOn = mPowerManager == null || mPowerManager.isInteractive();
+        } else {
+            clearHandlerCallbacks();
+            mPeriodicRunning = false;
+        }
+        updateReceiverRegistration();
     }
 
     private Handler mTrafficHandler = new Handler() {
         @Override
         public void handleMessage(Message msg) {
+            if (!canTick()) {
+                // Screen off / panel closed / keyguard / no
+                // connection since this was queued: sample nothing,
+                // schedule nothing. The reopening event restarts.
+                mPeriodicRunning = false;
+                return;
+            }
             long rxBytes = 0;
             long txBytes = 0;
 
@@ -253,10 +341,14 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
                 setTrafficDrawable();
             }
 
-            // Schedule periodic refresh
-            if (mEnabled && mAttached) {
+            // Schedule periodic refresh only while still visible;
+            // auto-hide keeps ticking (see isTrafficUiVisible).
+            if (canTick()) {
+                mPeriodicRunning = true;
                 mTrafficHandler.sendEmptyMessageDelayed(MESSAGE_TYPE_PERIODIC_REFRESH,
                         mRefreshInterval * 1000);
+            } else {
+                mPeriodicRunning = false;
             }
         }
 
@@ -319,23 +411,24 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
             return TextUtils.concat(spanSpeedString, "\n", spanUnitString);
         }
 
-        private long[] getTotalRxTxBytes() {
-            long[] bytes = new long[] { 0, 0 };
-
-            // Sum tx and rx bytes from all sources of interest
-            // Add stats
-            bytes[0] = TrafficStats.getTotalRxBytes();
-            bytes[1] = TrafficStats.getTotalTxBytes();
-
-            // Add tether hw offload counters since these are
-            // not included in netd interface stats.
-            final TetheringStats tetheringStats = getOffloadTetheringStats();
-            bytes[0] += tetheringStats.rxBytes;
-            bytes[1] += tetheringStats.txBytes;
-
-            return bytes;
-        }
     };
+
+    private long[] getTotalRxTxBytes() {
+        long[] bytes = new long[] { 0, 0 };
+
+        // Sum tx and rx bytes from all sources of interest
+        // Add stats
+        bytes[0] = TrafficStats.getTotalRxBytes();
+        bytes[1] = TrafficStats.getTotalTxBytes();
+
+        // Add tether hw offload counters since these are
+        // not included in netd interface stats.
+        final TetheringStats tetheringStats = getOffloadTetheringStats();
+        bytes[0] += tetheringStats.rxBytes;
+        bytes[1] += tetheringStats.txBytes;
+
+        return bytes;
+    }
 
     public void setChipVisibility(boolean enable) {
         if (mEnabled && mChipVisible != enable) {
@@ -346,6 +439,7 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
 
     protected void setEnabled() {
         mEnabled = mLocation == LOCATION_QUICK_STATUSBAR;
+        onEnabledChanged();
     }
 
     protected void updateVisibility() {
@@ -364,6 +458,13 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
             if (action == null) return;
             if (action.equals(ConnectivityManager.CONNECTIVITY_ACTION)) {
                 mConnectionAvailable = mConnectivityManager.getActiveNetworkInfo() != null;
+                updateViews();
+            } else if (action.equals(Intent.ACTION_SCREEN_OFF)) {
+                mScreenOn = false;
+                clearHandlerCallbacks();
+                mPeriodicRunning = false;
+            } else if (action.equals(Intent.ACTION_SCREEN_ON)) {
+                mScreenOn = true;
                 updateViews();
             }
         }
@@ -477,7 +578,28 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable {
     }
 
     protected void updateViews() {
-        if (mEnabled) {
+        if (!mEnabled) {
+            return;
+        }
+        if (!canTick()) {
+            clearHandlerCallbacks();
+            mPeriodicRunning = false;
+            return;
+        }
+        if (!mPeriodicRunning) {
+            // Resuming after screen-off / panel-closed / keyguard:
+            // prime the byte baseline so the first sample is the
+            // real current rate, not everything transferred while
+            // hidden divided by the hidden duration.
+            long[] totals = getTotalRxTxBytes();
+            mLastRxBytes = totals[0];
+            mLastTxBytes = totals[1];
+            mLastUpdateTime = SystemClock.elapsedRealtime();
+            mPeriodicRunning = true;
+            mTrafficHandler.removeMessages(MESSAGE_TYPE_PERIODIC_REFRESH);
+            mTrafficHandler.sendEmptyMessageDelayed(
+                    MESSAGE_TYPE_PERIODIC_REFRESH, mRefreshInterval * 1000);
+        } else {
             updateViewState();
         }
     }

@@ -42,8 +42,8 @@ namespace renderthread {
 // to the screen resolution. This is meant to be a conservative default based on
 // that analysis. The 4.0f is used because the default pixel format is assumed to
 // be ARGB_8888.
-#define SURFACE_SIZE_MULTIPLIER (12.0f * 4.0f)
-#define BACKGROUND_RETENTION_PERCENTAGE (0.5f)
+#define SURFACE_SIZE_MULTIPLIER (10.0f * 4.0f) // Xandroid: 720x1612/4GB fit, 44.3MiB max vs 53.1MiB stock
+#define BACKGROUND_RETENTION_PERCENTAGE (0.40f) // Xandroid: less GPU RAM held by background apps
 
 CacheManager::CacheManager()
         : mMaxSurfaceArea(DeviceInfo::getWidth() * DeviceInfo::getHeight())

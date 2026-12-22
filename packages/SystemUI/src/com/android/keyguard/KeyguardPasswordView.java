@@ -173,6 +173,9 @@ public class KeyguardPasswordView extends KeyguardAbsKeyInputView {
                     public void onReady(@NonNull WindowInsetsAnimationController controller,
                             int types) {
                         ValueAnimator anim = ValueAnimator.ofFloat(1f, 0f);
+                        // Xandroid: was unset (300ms default) and gates
+                        // the bouncer finish runnable.
+                        anim.setDuration(167);
                         anim.addUpdateListener(animation -> {
                             if (controller.isCancelled()) {
                                 return;

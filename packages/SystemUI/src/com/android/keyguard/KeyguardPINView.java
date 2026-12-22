@@ -56,15 +56,24 @@ public class KeyguardPINView extends KeyguardPinBasedInputView {
 
     public KeyguardPINView(Context context, AttributeSet attrs) {
         super(context, attrs);
-        mAppearAnimationUtils = new AppearAnimationUtils(context);
+        // Xandroid (Hot 30i, 90Hz): the disappear animation gates
+        // keyguardDone (pre-hide), so its stagger+duration is serial
+        // unlock latency after the credential already matched.
+        // Stock: 125ms + up to ~145ms stagger = ~270ms before the
+        // exit animation even starts. 100ms + 0.25 delayScale ends
+        // at ~180ms; locked (first unlock) ~230ms instead of ~332ms.
+        mAppearAnimationUtils = new AppearAnimationUtils(context,
+                178, 0.6f /* translationScale */,
+                0.5f /* delayScale */, AnimationUtils.loadInterpolator(
+                        mContext, android.R.interpolator.linear_out_slow_in));
         mDisappearAnimationUtils = new DisappearAnimationUtils(context,
-                125, 0.6f /* translationScale */,
-                0.45f /* delayScale */, AnimationUtils.loadInterpolator(
+                100, 0.6f /* translationScale */,
+                0.25f /* delayScale */, AnimationUtils.loadInterpolator(
                         mContext, android.R.interpolator.fast_out_linear_in));
         mDisappearAnimationUtilsLocked = new DisappearAnimationUtils(context,
-                (long) (125 * KeyguardPatternView.DISAPPEAR_MULTIPLIER_LOCKED),
+                (long) (100 * KeyguardPatternView.DISAPPEAR_MULTIPLIER_LOCKED),
                 0.6f /* translationScale */,
-                0.45f /* delayScale */, AnimationUtils.loadInterpolator(
+                0.25f /* delayScale */, AnimationUtils.loadInterpolator(
                         mContext, android.R.interpolator.fast_out_linear_in));
         mDisappearYTranslation = getResources().getDimensionPixelSize(
                 R.dimen.disappear_y_translation);
@@ -171,7 +180,7 @@ public class KeyguardPINView extends KeyguardPinBasedInputView {
         enableClipping(false);
         setAlpha(1f);
         setTranslationY(mAppearAnimationUtils.getStartTranslation());
-        AppearAnimationUtils.startTranslationYAnimation(this, 0 /* delay */, 500 /* duration */,
+        AppearAnimationUtils.startTranslationYAnimation(this, 0 /* delay */, 300 /* duration */,
                 0, mAppearAnimationUtils.getInterpolator(),
                 getAnimationListener(InteractionJankMonitor.CUJ_LOCKSCREEN_PIN_APPEAR));
         mAppearAnimationUtils.startAnimation2d(mViews,
@@ -188,7 +197,7 @@ public class KeyguardPINView extends KeyguardPinBasedInputView {
 
         enableClipping(false);
         setTranslationY(0);
-        AppearAnimationUtils.startTranslationYAnimation(this, 0 /* delay */, 280 /* duration */,
+        AppearAnimationUtils.startTranslationYAnimation(this, 0 /* delay */, 200 /* duration */,
                 mDisappearYTranslation, mDisappearAnimationUtils.getInterpolator(),
                 getAnimationListener(InteractionJankMonitor.CUJ_LOCKSCREEN_PIN_DISAPPEAR));
         DisappearAnimationUtils disappearAnimationUtils = needsSlowUnlockTransition

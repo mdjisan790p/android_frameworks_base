@@ -21,9 +21,9 @@
     <drawable name="system_bar_background">@color/system_bar_background_opaque</drawable>
     <color name="system_bar_background_opaque">#ff000000</color>
     <color name="system_bar_background_transparent">#00000000</color>
-    <color name="qs_tile_divider">#29ffffff</color><!-- 16% white -->
+    <color name="qs_tile_divider">@android:color/system_neutral1_200</color>
     <color name="qs_detail_button_white">#B3FFFFFF</color><!-- 70% white -->
-    <color name="qs_detail_transition">#66FFFFFF</color>
+    <color name="qs_detail_transition">@android:color/system_neutral1_100</color>
     <color name="status_bar_clock_color">#FFFFFFFF</color>
     <color name="qs_tile_disabled_color">#9E9E9E</color> <!-- 38% black -->
 
@@ -34,11 +34,11 @@
     <color name="global_actions_grid_background">#F1F3F4</color>
 
     <!-- Colors for Power Menu Lite -->
-    <color name="global_actions_lite_background">@*android:color/primary_device_default_light</color>
-    <color name="global_actions_lite_button_background">@*android:color/surface_light</color>
-    <color name="global_actions_lite_text">@*android:color/foreground_device_default_light</color>
+    <color name="global_actions_lite_background">@android:color/system_neutral1_50</color>
+    <color name="global_actions_lite_button_background">@android:color/system_neutral1_100</color>
+    <color name="global_actions_lite_text">@android:color/system_neutral1_900</color>
     <color name="global_actions_lite_emergency_background">#F85D4D</color>
-    <color name="global_actions_lite_emergency_icon">@color/GM2_grey_900</color>
+    <color name="global_actions_lite_emergency_icon">#FFFFFFFF</color>
 
     <color name="global_actions_shutdown_ui_text">@color/control_primary_text</color>
 
@@ -130,7 +130,7 @@
     <!-- Biometric dialog colors -->
     <color name="biometric_dialog_dim_color">#80000000</color>              <!-- 50% black -->
     <color name="biometric_dialog_gray">#ff757575</color>
-    <color name="biometric_dialog_accent">@android:color/system_accent1_600</color>
+    <color name="biometric_dialog_accent">#55555E</color>
     <color name="biometric_dialog_error">#ffd93025</color>                  <!-- red 600 -->
 
     <!-- UDFPS colors -->
@@ -167,7 +167,7 @@
 
     <!-- Volume dialog colors -->
     <color name="volume_dialog_background_color">@android:color/transparent</color>
-    <color name="volume_dialog_background_color_above_blur">@android:color/transparent</color>
+    <color name="volume_dialog_background_color_above_blur">@android:color/system_neutral1_50</color>
 
     <!-- media -->
     <color name="media_seamless_border">?android:attr/colorAccent</color>
@@ -184,8 +184,8 @@
     <color name="control_enabled_thermo_cool_background">#303744</color>
     <color name="control_enabled_default_background">#3C3D40</color>
     <color name="control_enabled_heat_foreground">#FF8B66</color>
-    <color name="control_enabled_default_foreground">@color/GM2_blue_300</color>
-    <color name="control_enabled_cool_foreground">@color/GM2_blue_300</color>
+    <color name="control_enabled_default_foreground">#E8E8EC</color>
+    <color name="control_enabled_cool_foreground">#E8E8EC</color>
     <color name="control_thumbnail_tint">#33000000</color>
     <color name="control_thumbnail_shadow_color">@*android:color/black</color>
 
@@ -208,11 +208,19 @@
 
     <!-- Internet Dialog -->
     <!-- Material next state on color-->
-    <color name="settingslib_state_on_color">@color/settingslib_state_on</color>
-    <!-- Material next track on color-->
-    <color name="settingslib_track_on_color">@color/settingslib_track_on</color>
-    <!-- Material next track off color-->
-    <color name="settingslib_track_off_color">@color/settingslib_track_off</color>
+    <!-- Xandroid: neutral graphite switch (internet/profiles dialogs),
+         white thumb on graphite ON track, gray thumb on dark OFF track -->
+    <color name="settingslib_state_on_color">#FFFFFF</color>
+    <color name="settingslib_track_on_color">#565660</color>
+    <color name="settingslib_track_off_color">#2E2E34</color>
+    <color name="settingslib_thumb_off_color">#A7A7AF</color>
+    <color name="settingslib_thumb_disabled_color">#55555E</color>
+    <!-- Xandroid: neutral accent for QS tiles/volume/brightness sliders
+         (SystemUI surfaces are dark; light neutral + dark label/icon) -->
+    <color name="xa_neutral_accent">#E8E8EC</color>
+    <!-- Brightness pill track: distinctly darker than the #E8E8EC
+         fill in both themes, or the progress is invisible. -->
+    <color name="xa_brightness_track">#B9B9C2</color>
     <color name="connected_network_primary_color">#191C18</color>
     <color name="connected_network_secondary_color">#41493D</color>
 </resources>

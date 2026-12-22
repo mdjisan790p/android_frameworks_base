@@ -123,8 +123,8 @@ public class WMShellModule {
     @Provides
     @DynamicOverride
     static FreeformTaskListener provideFreeformTaskListener(
-            SyncTransactionQueue syncQueue) {
-        return new FreeformTaskListener(syncQueue);
+            Context context, SyncTransactionQueue syncQueue) {
+        return new FreeformTaskListener(context, syncQueue);
     }
 
     //

@@ -21,6 +21,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
 import android.util.AttributeSet;
@@ -28,6 +29,7 @@ import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Toolbar;
 
@@ -38,6 +40,7 @@ import com.android.systemui.R;
 import com.android.systemui.plugins.qs.QS;
 import com.android.systemui.plugins.qs.QSContainerController;
 import com.android.systemui.qs.QSDetailClipper;
+import com.android.systemui.qs.QsTileSizes;
 import com.android.systemui.statusbar.phone.LightBarController;
 import com.android.systemui.util.Utils;
 
@@ -63,6 +66,8 @@ public class QSCustomizer extends LinearLayout {
     private int mX;
     private int mY;
     private boolean mOpening;
+    private final Button mSmallRows2Button;
+    private final Button mSmallRows3Button;
     private boolean mIsShowingNavBackdrop;
 
     public QSCustomizer(Context context, AttributeSet attrs) {
@@ -82,6 +87,20 @@ public class QSCustomizer extends LinearLayout {
                 Color.WHITE : Color.BLACK), 0, resetText.length(), 0);
         toolbar.getMenu().add(Menu.NONE, MENU_RESET, 0, resetText);
         toolbar.setTitle(R.string.qs_edit);
+        mSmallRows2Button = findViewById(R.id.qs_small_rows_2);
+        mSmallRows3Button = findViewById(R.id.qs_small_rows_3);
+        mSmallRows2Button.setOnClickListener(v -> {
+            QsTileSizes.setSmallRows(mContext, 2);
+            updateSmallRowsButtons();
+        });
+        mSmallRows3Button.setOnClickListener(v -> {
+            QsTileSizes.setSmallRows(mContext, 3);
+            updateSmallRowsButtons();
+        });
+        // No updateSmallRowsButtons() here: it reads Settings via
+        // QsTileSizes, and this view is inflated with the QS panel at
+        // SystemUI start. show()/showImmediately() refresh it before
+        // the buttons can be seen; layout defaults are white-on-dark.
         mRecyclerView = findViewById(android.R.id.list);
         mTransparentView = findViewById(R.id.customizer_transparent_view);
         DefaultItemAnimator animator = new DefaultItemAnimator();
@@ -92,6 +111,23 @@ public class QSCustomizer extends LinearLayout {
     private boolean isNightMode() {
         return (mContext.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void updateSmallRowsButtons() {
+        int rows = QsTileSizes.getSmallRows(mContext);
+        // Background resource, not backgroundTintList: tint multiplies
+        // the pill shape's #3A3A42 solid, so a WHITE tint left the
+        // selected pill dark with black text on it (invisible).
+        mSmallRows2Button.setTextColor(rows == 2 ? Color.BLACK : Color.WHITE);
+        mSmallRows3Button.setTextColor(rows == 3 ? Color.BLACK : Color.WHITE);
+        mSmallRows2Button.setBackgroundResource(rows == 2
+                ? R.drawable.qs_small_rows_pill_selected
+                : R.drawable.qs_small_rows_pill);
+        mSmallRows3Button.setBackgroundResource(rows == 3
+                ? R.drawable.qs_small_rows_pill_selected
+                : R.drawable.qs_small_rows_pill);
+        mSmallRows2Button.setTypeface(null, rows == 2 ? Typeface.BOLD : Typeface.NORMAL);
+        mSmallRows3Button.setTypeface(null, rows == 3 ? Typeface.BOLD : Typeface.NORMAL);
     }
 
     void updateResources() {
@@ -122,6 +158,7 @@ public class QSCustomizer extends LinearLayout {
      * @param x,y Location on screen of {@code edit} button to determine center of animation.
      */
     void show(int x, int y, TileAdapter tileAdapter) {
+        updateSmallRowsButtons();
         if (!isShown) {
             int[] containerLocation = findViewById(R.id.customize_container).getLocationOnScreen();
             mX = x - containerLocation[0];
@@ -137,6 +174,7 @@ public class QSCustomizer extends LinearLayout {
 
 
     void showImmediately() {
+        updateSmallRowsButtons();
         if (!isShown) {
             setVisibility(VISIBLE);
             mClipper.cancelAnimator();

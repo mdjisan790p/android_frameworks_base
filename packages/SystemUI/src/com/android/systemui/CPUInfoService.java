@@ -312,7 +312,16 @@ public class CPUInfoService extends Service {
         params.gravity = Gravity.RIGHT | Gravity.TOP;
         params.setTitle("CPU Info");
 
-        startThread();
+        // Started while the screen is off (e.g. boot restore):
+        // do not run the 500ms sampling thread or show the window
+        // until SCREEN_ON.
+        android.os.PowerManager pm =
+                (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null || pm.isInteractive()) {
+            startThread();
+        } else {
+            mView.setVisibility(View.GONE);
+        }
 
         IntentFilter screenStateFilter = new IntentFilter(Intent.ACTION_SCREEN_ON);
         screenStateFilter.addAction(Intent.ACTION_SCREEN_OFF);
@@ -418,6 +427,9 @@ public class CPUInfoService extends Service {
     };
 
     private void startThread() {
+        if (mCurCPUThread != null && mCurCPUThread.isAlive()) {
+            return;
+        }
         Log.d(TAG, "started CurCPUThread");
         mCurCPUThread = new CurCPUThread(mView.getHandler(), mNumCpus);
         mCurCPUThread.start();

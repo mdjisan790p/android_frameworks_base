@@ -106,4 +106,18 @@
          opacity is zero), but this controls how much motion will actually be applied to it while
          animating. Larger values will cause it to move "faster" while fading out/in. -->
     <dimen name="one_handed_bouncer_move_animation_translation">120dp</dimen>
+
+    <!-- Xandroid lock clock: huge stacked HH over MM over AM/PM, each
+         digit line this size in a fixed line-height box (see
+         xandroid_clock_big.xml for the measured geometry). dp (not sp)
+         so font scale cannot blow the digits off the 720px-wide screen.
+         The controller centres the HH+MM+AM/PM block on the exact
+         screen centre from these same dimens, so keep them in sync. -->
+    <dimen name="xandroid_clock_big_text_size">292dp</dimen>
+    <dimen name="xandroid_clock_big_line_height">228dp</dimen>
+    <dimen name="xandroid_clock_ampm_text_size">72dp</dimen>
+    <dimen name="xandroid_clock_ampm_line_height">56dp</dimen>
+    <dimen name="xandroid_clock_date_height">28dp</dimen>
+    <dimen name="xandroid_clock_date_margin_bottom">8dp</dimen>
+    <dimen name="xandroid_clock_small_text_size">64dp</dimen>
 </resources>

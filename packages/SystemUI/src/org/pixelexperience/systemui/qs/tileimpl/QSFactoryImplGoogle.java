@@ -38,7 +38,10 @@ import com.android.systemui.qs.tiles.DataSaverTile;
 import com.android.systemui.qs.tiles.DataSwitchTile;
 import com.android.systemui.qs.tiles.DeviceControlsTile;
 import com.android.systemui.qs.tiles.DndTile;
+import com.android.systemui.qs.tiles.AFATile;
 import com.android.systemui.qs.tiles.FlashlightTile;
+import com.android.systemui.qs.tiles.FrontFlashTile;
+import com.android.systemui.qs.tiles.RamCleanerTile;
 import com.android.systemui.qs.tiles.FPSInfoTile;
 import com.android.systemui.qs.tiles.HeadsUpTile;
 import com.android.systemui.qs.tiles.HotspotTile;
@@ -56,6 +59,7 @@ import com.android.systemui.qs.tiles.ReduceBrightColorsTile;
 import com.android.systemui.qs.tiles.RotationLockTile;
 import com.android.systemui.qs.tiles.ScreenRecordTile;
 import com.android.systemui.qs.tiles.SmartPixelsTile;
+import com.android.systemui.qs.tiles.QrScannerTile;
 import com.android.systemui.qs.tiles.SoundTile;
 import com.android.systemui.qs.tiles.SyncTile;
 import com.android.systemui.qs.tiles.UiModeNightTile;
@@ -126,10 +130,14 @@ public class QSFactoryImplGoogle extends QSFactoryImpl {
             Provider<OnTheGoTile> onTheGoTileProvider,
             Provider<CPUInfoTile> cpuInfoTileProvider,
             Provider<FPSInfoTile> fpsInfoTileProvider,
+            Provider<FrontFlashTile> frontFlashTileProvider,
+            Provider<RamCleanerTile> ramCleanerTileProvider,
+            Provider<AFATile> aFATileProvider,
             Provider<CompassTile> compassTileProvider,
             Provider<DataSwitchTile> dataSwitchTileProvider,
             Provider<VolumeTile> volumeTileProvider,
-            Provider<SmartPixelsTile> smartPixelsTileProvider) {
+            Provider<SmartPixelsTile> smartPixelsTileProvider,
+            Provider<QrScannerTile> qrScannerTileProvider) {
         super(qsHostLazy,
                 customTileBuilderProvider,
                 wifiTileProvider,
@@ -173,10 +181,14 @@ public class QSFactoryImplGoogle extends QSFactoryImpl {
                 onTheGoTileProvider,
                 cpuInfoTileProvider,
                 fpsInfoTileProvider,
+                frontFlashTileProvider,
+                ramCleanerTileProvider,
+                aFATileProvider,
                 compassTileProvider,
                 dataSwitchTileProvider,
                 volumeTileProvider,
-                smartPixelsTileProvider);
+                smartPixelsTileProvider,
+                qrScannerTileProvider);
         mReverseChargingTileProvider = reverseChargingTileProvider;
         mBatterySaverTileGoogleProvider = batterySaverTileGoogleProvider;
     }

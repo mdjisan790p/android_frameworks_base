@@ -244,4 +244,6 @@ number">%d</xliff:g> remaining attempts before SIM becomes permanently unusable.
     <string name="clock_title_bubble">Bubble</string>
     <!-- Name of the "Analog" clock face [CHAR LIMIT=15]-->
     <string name="clock_title_analog">Analog</string>
+    <!-- Name of the Xandroid reference lock clock face [CHAR LIMIT=15] -->
+    <string name="clock_title_xandroid">Xandroid</string>
 </resources>

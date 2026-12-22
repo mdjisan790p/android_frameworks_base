@@ -63,6 +63,9 @@
         android:layout_height="@dimen/keyguard_affordance_height"
         android:layout_width="@dimen/keyguard_affordance_width"
         android:layout_gravity="bottom|end"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="28dp"
+        android:background="@drawable/xandroid_keyguard_affordance_bg"
         android:src="@drawable/ic_camera_alt_24dp"
         android:scaleType="center"
         android:contentDescription="@string/accessibility_camera_button"
@@ -73,9 +76,12 @@
         android:layout_height="@dimen/keyguard_affordance_height"
         android:layout_width="@dimen/keyguard_affordance_width"
         android:layout_gravity="bottom|start"
-        android:src="@*android:drawable/ic_phone"
+        android:layout_marginStart="20dp"
+        android:layout_marginBottom="28dp"
+        android:background="@drawable/xandroid_keyguard_affordance_bg"
+        android:src="@*android:drawable/ic_qs_flashlight"
         android:scaleType="center"
-        android:contentDescription="@string/accessibility_phone_button"
+        android:contentDescription="@string/quick_settings_flashlight_label"
         android:tint="?attr/wallpaperTextColor" />
 
     <ImageView

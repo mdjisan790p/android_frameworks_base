@@ -45,6 +45,7 @@ public class StatusBarNetworkTraffic extends NetworkTraffic implements DarkRecei
 
     private final KeyguardUpdateMonitor mKeyguardUpdateMonitor;
     private boolean mKeyguardShowing;
+    private boolean mKeyguardCallbackRegistered;
 
     public StatusBarNetworkTraffic(Context context) {
         this(context, null);
@@ -59,7 +60,47 @@ public class StatusBarNetworkTraffic extends NetworkTraffic implements DarkRecei
         setVisibleState(STATE_ICON);
 
         mKeyguardUpdateMonitor = Dependency.get(KeyguardUpdateMonitor.class);
-        mKeyguardUpdateMonitor.registerCallback(mUpdateCallback);
+        // Keyguard callback is registered only while this instance
+        // is the enabled location and attached (see
+        // updateKeyguardCallbackRegistration).
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        updateKeyguardCallbackRegistration();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        updateKeyguardCallbackRegistration();
+    }
+
+    @Override
+    protected void onEnabledChanged() {
+        super.onEnabledChanged();
+        updateKeyguardCallbackRegistration();
+    }
+
+    private void updateKeyguardCallbackRegistration() {
+        boolean want = mAttached && mEnabled;
+        if (want && !mKeyguardCallbackRegistered) {
+            mKeyguardShowing = mKeyguardUpdateMonitor.isKeyguardVisible();
+            mKeyguardUpdateMonitor.registerCallback(mUpdateCallback);
+            mKeyguardCallbackRegistered = true;
+        } else if (!want && mKeyguardCallbackRegistered) {
+            mKeyguardUpdateMonitor.removeCallback(mUpdateCallback);
+            mKeyguardCallbackRegistered = false;
+        }
+    }
+
+    @Override
+    protected boolean isTrafficUiVisible() {
+        // Hidden behind the keyguard or collapsed to a dot/hidden
+        // system icon: nobody sees the rate, do not sample it.
+        return super.isTrafficUiVisible() && !mKeyguardShowing
+                && mSystemIconVisible;
     }
 
     @Override
@@ -114,6 +155,7 @@ public class StatusBarNetworkTraffic extends NetworkTraffic implements DarkRecei
                 mSystemIconVisible = false;
                 break;
         }
+        updateViews();
     }
 
     private final KeyguardUpdateMonitorCallback mUpdateCallback =
@@ -122,12 +164,14 @@ public class StatusBarNetworkTraffic extends NetworkTraffic implements DarkRecei
                 public void onKeyguardVisibilityChanged(boolean showing) {
                     mKeyguardShowing = showing;
                     updateVisibility();
+                    updateViews();
                 }
             };
 
     @Override
     protected void setEnabled() {
         mEnabled = mLocation == LOCATION_STATUSBAR;
+        onEnabledChanged();
     }
 
     @Override

@@ -91,6 +91,8 @@ public final class BinaryXmlSerializer implements TypedXmlSerializer {
     static final int TYPE_BOOLEAN_TRUE = 12 << 4;
     static final int TYPE_BOOLEAN_FALSE = 13 << 4;
 
+    private static final int MAX_UNSIGNED_SHORT = 65_535;
+
     private FastDataOutput mOut;
 
     /**
@@ -218,6 +220,10 @@ public final class BinaryXmlSerializer implements TypedXmlSerializer {
     public XmlSerializer attributeBytesHex(String namespace, String name, byte[] value)
             throws IOException {
         if (namespace != null && !namespace.isEmpty()) throw illegalNamespace();
+        if (value.length > MAX_UNSIGNED_SHORT) {
+            throw new IOException("attributeBytesHex: input size (" + value.length
+                    + ") exceeds maximum allowed size (" + MAX_UNSIGNED_SHORT + ")");
+        }
         mOut.writeByte(ATTRIBUTE | TYPE_BYTES_HEX);
         mOut.writeInternedUTF(name);
         mOut.writeShort(value.length);
@@ -229,6 +235,10 @@ public final class BinaryXmlSerializer implements TypedXmlSerializer {
     public XmlSerializer attributeBytesBase64(String namespace, String name, byte[] value)
             throws IOException {
         if (namespace != null && !namespace.isEmpty()) throw illegalNamespace();
+        if (value.length > MAX_UNSIGNED_SHORT) {
+            throw new IOException("attributeBytesBase64: input size (" + value.length
+                    + ") exceeds maximum allowed size (" + MAX_UNSIGNED_SHORT + ")");
+        }
         mOut.writeByte(ATTRIBUTE | TYPE_BYTES_BASE64);
         mOut.writeInternedUTF(name);
         mOut.writeShort(value.length);

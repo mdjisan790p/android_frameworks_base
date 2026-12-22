@@ -129,10 +129,18 @@ public class PageIndicator extends ViewGroup {
         }
     }
 
+    private int mLastLocationIndex = -1;
+
     public void setLocation(float location) {
         int index = (int) location;
-        setContentDescription(getContext().getString(R.string.accessibility_quick_settings_page,
-                (index + 1), getChildCount()));
+        // Called every page-scroll frame; formatting the accessibility
+        // string per frame is wasted work when the page has not changed.
+        if (index != mLastLocationIndex) {
+            mLastLocationIndex = index;
+            setContentDescription(getContext().getString(
+                    R.string.accessibility_quick_settings_page,
+                    (index + 1), getChildCount()));
+        }
         int position = index << 1 | ((location != index) ? 1 : 0);
         if (DEBUG) Log.d(TAG, "setLocation " + location + " " + index + " " + position);
 

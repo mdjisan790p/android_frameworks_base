@@ -77,6 +77,8 @@ public class KeyguardAffordanceView extends ImageView {
     private float mMaxCircleSize;
     private Animator mPreviewClipper;
     private float mRestingAlpha = 1f;
+    private float mHoldProgress = 0f;
+    private final Paint mHoldPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean mSupportHardware;
     private boolean mFinishing;
     private boolean mLaunchingAffordance;
@@ -135,6 +137,9 @@ public class KeyguardAffordanceView extends ImageView {
         mCirclePaint.setColor(mCircleColor);
 
         mNormalColor = a.getColor(android.R.styleable.ImageView_tint, 0xffffffff);
+        mHoldPaint.setStyle(Paint.Style.STROKE);
+        mHoldPaint.setStrokeCap(Paint.Cap.ROUND);
+        mHoldPaint.setStrokeWidth(3f * getResources().getDisplayMetrics().density);
         mDarkIconColor = 0xff000000;
         mMinBackgroundRadius = mContext.getResources().getDimensionPixelSize(
                 R.dimen.keyguard_affordance_min_background_radius);
@@ -170,10 +175,37 @@ public class KeyguardAffordanceView extends ImageView {
     protected void onDraw(Canvas canvas) {
         mSupportHardware = canvas.isHardwareAccelerated();
         drawBackgroundCircle(canvas);
+        drawHoldProgress(canvas);
         canvas.save();
         canvas.scale(mImageScale, mImageScale, getWidth() / 2, getHeight() / 2);
         super.onDraw(canvas);
         canvas.restore();
+    }
+
+    /** 0..1 press-and-hold progress ring around the shortcut icon. */
+    public void setHoldProgress(float progress) {
+        float clamped = Math.max(0f, Math.min(1f, progress));
+        if (clamped != mHoldProgress) {
+            mHoldProgress = clamped;
+            invalidate();
+        }
+    }
+
+    private void drawHoldProgress(Canvas canvas) {
+        if (mHoldProgress <= 0f) {
+            return;
+        }
+        float stroke = mHoldPaint.getStrokeWidth();
+        float radius = Math.min(getWidth(), getHeight()) / 2f - stroke;
+        if (radius <= 0f) {
+            return;
+        }
+        mHoldPaint.setColor(0x55ffffff);
+        canvas.drawCircle(mCenterX, mCenterY, radius, mHoldPaint);
+        mHoldPaint.setColor(0xffffffff);
+        canvas.drawArc(mCenterX - radius, mCenterY - radius,
+                mCenterX + radius, mCenterY + radius,
+                -90f, 360f * mHoldProgress, false, mHoldPaint);
     }
 
     public void setPreviewView(View v) {

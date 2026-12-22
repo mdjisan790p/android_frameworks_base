@@ -178,7 +178,10 @@ class KeyguardUnlockAnimationController @Inject constructor(
             }
         })
 
-        surfaceBehindEntryAnimator.duration = 450
+        // Xandroid: canned PIN/biometric unlock exit. Stock 450ms
+        // DECELERATE_QUINT runs serially after the bouncer pre-hide;
+        // 300ms keeps the motion, home is usable ~150ms sooner.
+        surfaceBehindEntryAnimator.duration = 300
         surfaceBehindEntryAnimator.interpolator = Interpolators.DECELERATE_QUINT
         surfaceBehindEntryAnimator.addUpdateListener { valueAnimator: ValueAnimator ->
             surfaceBehindAlpha = valueAnimator.animatedValue as Float
@@ -227,7 +230,7 @@ class KeyguardUnlockAnimationController @Inject constructor(
         // If the surface behind wasn't made visible during a swipe, we'll do a canned animation
         // to animate it in. Otherwise, the swipe touch events will continue animating it.
         if (!requestedShowSurfaceBehindKeyguard) {
-            keyguardViewController.hide(startTime, 350)
+            keyguardViewController.hide(startTime, 250)
 
             // If we're wake and unlocking, we don't want to animate the surface since we're going
             // to do the light reveal scrim from the black AOD screen. Make it visible and end the
@@ -258,7 +261,7 @@ class KeyguardUnlockAnimationController @Inject constructor(
 
     fun hideKeyguardViewAfterRemoteAnimation() {
         if (keyguardViewController.isShowing) {
-            keyguardViewController.hide(surfaceBehindRemoteAnimationStartTime, 350)
+            keyguardViewController.hide(surfaceBehindRemoteAnimationStartTime, 250)
         } else {
             Log.e(TAG, "#hideKeyguardViewAfterRemoteAnimation called when keyguard view is not " +
                     "showing. Ignoring...")

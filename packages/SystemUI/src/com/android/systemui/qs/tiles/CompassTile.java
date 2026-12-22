@@ -65,6 +65,11 @@ public class CompassTile extends QSTileImpl<BooleanState> implements SensorEvent
 
     private ImageView mImage;
     private boolean mListeningSensors;
+    // Reused per sensor event instead of allocating three arrays
+    // at SENSOR_DELAY_GAME rate while the panel is open.
+    private final float[] mRotationMatrix = new float[9];
+    private final float[] mInclinationMatrix = new float[9];
+    private final float[] mOrientation = new float[3];
 
     @Inject
     public CompassTile(QSHost host,
@@ -238,19 +243,17 @@ public class CompassTile extends QSTileImpl<BooleanState> implements SensorEvent
             return;
         }
 
-        float R[] = new float[9];
-        float I[] = new float[9];
-        if (!SensorManager.getRotationMatrix(R, I, mAcceleration, mGeomagnetic)) {
+        if (!SensorManager.getRotationMatrix(mRotationMatrix,
+                mInclinationMatrix, mAcceleration, mGeomagnetic)) {
             // Rotation matrix couldn't be calculated
             return;
         }
 
         // Get the current orientation
-        float[] orientation = new float[3];
-        SensorManager.getOrientation(R, orientation);
+        SensorManager.getOrientation(mRotationMatrix, mOrientation);
 
         // Convert azimuth to degrees
-        Float newDegree = Float.valueOf((float) Math.toDegrees(orientation[0]));
+        Float newDegree = Float.valueOf((float) Math.toDegrees(mOrientation[0]));
         newDegree = (newDegree + 360) % 360;
 
         refreshState(newDegree);

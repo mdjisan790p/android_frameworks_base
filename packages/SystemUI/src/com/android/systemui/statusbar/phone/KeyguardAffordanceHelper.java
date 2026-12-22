@@ -20,6 +20,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
@@ -41,6 +42,8 @@ public class KeyguardAffordanceHelper {
     private static final long HINT_PHASE2_DURATION = 350;
     private static final float BACKGROUND_RADIUS_SCALE_FACTOR = 0.25f;
     private static final int HINT_CIRCLE_OPEN_DURATION = 500;
+    /** Xandroid: both lock shortcuts activate on a 2s press-and-hold. */
+    private static final long HOLD_DURATION_MS = 2000;
 
     private final Context mContext;
     private final Callback mCallback;
@@ -62,6 +65,8 @@ public class KeyguardAffordanceHelper {
     private final FalsingManager mFalsingManager;
     private int mMinBackgroundRadius;
     private boolean mMotionCancelled;
+    private ValueAnimator mHoldAnimator;
+    private boolean mHoldCompleted;
     private int mTouchTargetSize;
     private View mTargetedView;
     private boolean mTouchSlopExeeded;
@@ -139,6 +144,8 @@ public class KeyguardAffordanceHelper {
                     mTouchSlopExeeded = false;
                 }
                 startSwiping(targetView);
+                mHoldCompleted = false;
+                startHold((KeyguardAffordanceView) targetView);
                 mInitialTouchX = x;
                 mInitialTouchY = y;
                 mTranslationOnDown = mTranslation;
@@ -148,7 +155,8 @@ public class KeyguardAffordanceHelper {
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
                 mMotionCancelled = true;
-                endMotion(true /* forceSnapBack */, x, y);
+                cancelHold();
+                reset(true);
                 break;
             case MotionEvent.ACTION_MOVE:
                 trackMovement(event);
@@ -158,26 +166,28 @@ public class KeyguardAffordanceHelper {
                 if (!mTouchSlopExeeded && distance > mTouchSlop) {
                     mTouchSlopExeeded = true;
                 }
-                if (mSwipingInProgress) {
-                    if (mTargetedView == mRightIcon) {
-                        distance = mTranslationOnDown - distance;
-                        distance = Math.min(0, distance);
-                    } else {
-                        distance = mTranslationOnDown + distance;
-                        distance = Math.max(0, distance);
-                    }
-                    setTranslation(distance, false /* isReset */, false /* animateReset */);
+                if (mSwipingInProgress && !mHoldCompleted
+                        && distance > mTouchTargetSize / 2f) {
+                    // Finger slid off the shortcut: cancel the hold.
+                    cancelHold();
+                    mMotionCancelled = true;
+                    reset(true);
                 }
                 break;
 
             case MotionEvent.ACTION_UP:
                 isUp = true;
             case MotionEvent.ACTION_CANCEL:
-                boolean hintOnTheRight = mTargetedView == mRightIcon;
                 trackMovement(event);
-                endMotion(!isUp, x, y);
-                if (!mTouchSlopExeeded && isUp) {
-                    mCallback.onIconClicked(hintOnTheRight);
+                if (!mHoldCompleted) {
+                    // Released before the 2s hold finished: cancel, no launch.
+                    cancelHold();
+                    reset(true);
+                }
+                mHoldCompleted = false;
+                if (mVelocityTracker != null) {
+                    mVelocityTracker.recycle();
+                    mVelocityTracker = null;
                 }
                 break;
         }
@@ -505,6 +515,7 @@ public class KeyguardAffordanceHelper {
     }
 
     public void reset(boolean animate) {
+        cancelHold();
         cancelAnimation();
         setTranslation(0.0f, true /* isReset */, animate);
         mMotionCancelled = true;
@@ -518,33 +529,76 @@ public class KeyguardAffordanceHelper {
         return mSwipingInProgress;
     }
 
+    private void startHold(KeyguardAffordanceView targetView) {
+        if (targetView == null) return;
+        cancelHold();
+        targetView.setHoldProgress(0f);
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(HOLD_DURATION_MS);
+        animator.setInterpolator(Interpolators.LINEAR);
+        animator.addUpdateListener(a ->
+                targetView.setHoldProgress((float) a.getAnimatedValue()));
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mHoldAnimator != animation) {
+                    return; // cancelled / superseded
+                }
+                mHoldAnimator = null;
+                completeHold(targetView);
+            }
+        });
+        mHoldAnimator = animator;
+        animator.start();
+    }
+
+    private void cancelHold() {
+        if (mHoldAnimator != null) {
+            ValueAnimator animator = mHoldAnimator;
+            mHoldAnimator = null;
+            animator.cancel();
+        }
+        if (mLeftIcon != null) mLeftIcon.setHoldProgress(0f);
+        if (mRightIcon != null) mRightIcon.setHoldProgress(0f);
+    }
+
+    private void completeHold(KeyguardAffordanceView targetView) {
+        // Finger held while the keyguard went away (fingerprint
+        // unlock / screen off): do not launch camera/flashlight
+        // into the unlocked device 2s later.
+        if (targetView == null || !targetView.isShown()) {
+            mHoldCompleted = false;
+            mSwipingInProgress = false;
+            mTargetedView = null;
+            return;
+        }
+        mHoldCompleted = true;
+        boolean right = targetView == mRightIcon;
+        targetView.setHoldProgress(0f);
+        targetView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        // Launch in place: no expanding white finish circle. That circle
+        // covered the whole screen and stayed there for the flashlight,
+        // which has no preview/activity to replace it (white-screen bug).
+        mCallback.onAnimationToSideStarted(right, 0, 0);
+        mCallback.onAnimationToSideEnded();
+        mSwipingInProgress = false;
+        mTargetedView = null;
+        reset(false);
+    }
+
     public void launchAffordance(boolean animate, boolean left) {
         if (mSwipingInProgress) {
-            // We don't want to mess with the state if the user is actually swiping already.
             return;
         }
         KeyguardAffordanceView targetView = left ? mLeftIcon : mRightIcon;
-        KeyguardAffordanceView otherView = left ? mRightIcon : mLeftIcon;
         startSwiping(targetView);
-
-        // Do not animate the circle expanding if the affordance isn't visible,
-        // otherwise the circle will be meaningless.
-        if (targetView.getVisibility() != View.VISIBLE) {
-            animate = false;
-        }
-
-        if (animate) {
-            fling(0, false, !left);
-            updateIcon(otherView, 0.0f, 0, true, false, true, false);
-        } else {
-            mCallback.onAnimationToSideStarted(!left, mTranslation, 0);
-            mTranslation = left ? mCallback.getMaxTranslationDistance()
-                    : mCallback.getMaxTranslationDistance();
-            updateIcon(otherView, 0.0f, 0.0f, false, false, true, false);
-            targetView.instantFinishAnimation();
-            mFlingEndListener.onAnimationEnd(null);
-            mAnimationEndRunnable.run();
-        }
+        // Programmatic launch (e.g. power double-tap camera): same in-place
+        // launch as hold completion, no full-screen white circle.
+        mCallback.onAnimationToSideStarted(!left, 0, 0);
+        mCallback.onAnimationToSideEnded();
+        mSwipingInProgress = false;
+        mTargetedView = null;
+        reset(false);
     }
 
     public interface Callback {

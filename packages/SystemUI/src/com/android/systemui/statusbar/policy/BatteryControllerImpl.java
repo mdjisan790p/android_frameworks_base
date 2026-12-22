@@ -182,7 +182,9 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
             final int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS,
                     BatteryManager.BATTERY_STATUS_UNKNOWN);
             mCharged = status == BatteryManager.BATTERY_STATUS_FULL;
-            mCharging = mCharged || status == BatteryManager.BATTERY_STATUS_CHARGING;
+            // Xandroid: at 100% UI shows full/plugged, never charging.
+            mCharging = mLevel < 100
+                    && (mCharged || status == BatteryManager.BATTERY_STATUS_CHARGING);
             if (mWirelessCharging != (mCharging
                     && intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
                     == BatteryManager.BATTERY_PLUGGED_WIRELESS)) {

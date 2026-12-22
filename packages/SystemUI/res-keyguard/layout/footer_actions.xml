@@ -15,19 +15,27 @@
 ** limitations under the License.
 -->
 
-<!-- Action buttons for footer in QS/QQS, containing settings button, power off button etc -->
+<!-- Action buttons for footer in QS/QQS, containing settings button, power off button etc.
+     Xandroid Android-17 style: fixed round buttons grouped at the bottom end
+     (edit pencil, then settings, then accent power), not full-width chips.
+     IDs and order of lookup are unchanged; only widths/order in the row differ. -->
 <com.android.systemui.qs.FooterActionsView
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="48dp"
-    android:gravity="center_vertical">
+    android:gravity="center_vertical|end"
+    android:paddingEnd="@dimen/qs_tile_margin_horizontal">
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
 
     <com.android.systemui.statusbar.AlphaOptimizedImageView
         android:id="@android:id/edit"
-        android:layout_width="0dp"
+        android:layout_width="@dimen/qs_footer_action_button_size"
         android:layout_height="@dimen/qs_footer_action_button_size"
-        android:layout_marginEnd="@dimen/qs_tile_margin_horizontal"
-        android:layout_weight="1"
+        android:layout_marginStart="@dimen/qs_tile_margin_horizontal"
         android:background="@drawable/qs_footer_action_chip_background"
         android:clickable="true"
         android:clipToPadding="false"
@@ -39,10 +47,9 @@
 
     <com.android.systemui.statusbar.phone.MultiUserSwitch
         android:id="@+id/multi_user_switch"
-        android:layout_width="0dp"
+        android:layout_width="@dimen/qs_footer_action_button_size"
         android:layout_height="@dimen/qs_footer_action_button_size"
-        android:layout_marginEnd="@dimen/qs_tile_margin_horizontal"
-        android:layout_weight="1"
+        android:layout_marginStart="@dimen/qs_tile_margin_horizontal"
         android:background="@drawable/qs_footer_action_chip_background"
         android:focusable="true">
 
@@ -54,27 +61,11 @@
             android:scaleType="centerInside" />
     </com.android.systemui.statusbar.phone.MultiUserSwitch>
 
-    <com.android.systemui.statusbar.AlphaOptimizedImageView
-        android:id="@+id/pm_lite"
-        android:layout_width="0dp"
-        android:layout_height="@dimen/qs_footer_action_button_size"
-        android:layout_marginEnd="@dimen/qs_tile_margin_horizontal"
-        android:layout_weight="1"
-        android:background="@drawable/qs_footer_action_chip_background"
-        android:clickable="true"
-        android:clipToPadding="false"
-        android:focusable="true"
-        android:padding="@dimen/qs_footer_icon_padding"
-        android:src="@*android:drawable/ic_lock_power_off"
-        android:contentDescription="@string/accessibility_quick_settings_power_menu"
-        android:tint="?android:attr/textColorPrimary" />
-
     <com.android.systemui.statusbar.phone.RunningServicesButton
         android:id="@+id/running_services_button"
-        android:layout_width="0dp"
+        android:layout_width="@dimen/qs_footer_action_button_size"
         android:layout_height="@dimen/qs_footer_action_button_size"
-        android:layout_marginEnd="@dimen/qs_tile_margin_horizontal"
-        android:layout_weight="1"
+        android:layout_marginStart="@dimen/qs_tile_margin_horizontal"
         android:background="@drawable/qs_footer_action_chip_background"
         android:clickable="true"
         android:clipToPadding="false"
@@ -85,10 +76,10 @@
 
     <com.android.systemui.statusbar.AlphaOptimizedFrameLayout
         android:id="@+id/settings_button_container"
-        android:layout_width="0dp"
+        android:layout_width="@dimen/qs_footer_action_button_size"
         android:layout_height="@dimen/qs_footer_action_button_size"
+        android:layout_marginStart="@dimen/qs_tile_margin_horizontal"
         android:background="@drawable/qs_footer_action_chip_background"
-        android:layout_weight="1"
         android:clipChildren="false"
         android:clipToPadding="false">
 
@@ -115,5 +106,19 @@
             android:visibility="invisible" />
 
     </com.android.systemui.statusbar.AlphaOptimizedFrameLayout>
+
+    <com.android.systemui.statusbar.AlphaOptimizedImageView
+        android:id="@+id/pm_lite"
+        android:layout_width="@dimen/qs_footer_action_button_size"
+        android:layout_height="@dimen/qs_footer_action_button_size"
+        android:layout_marginStart="@dimen/qs_tile_margin_horizontal"
+        android:background="@drawable/qs_footer_power_background"
+        android:clickable="true"
+        android:clipToPadding="false"
+        android:focusable="true"
+        android:padding="@dimen/qs_footer_icon_padding"
+        android:src="@*android:drawable/ic_lock_power_off"
+        android:contentDescription="@string/accessibility_quick_settings_power_menu"
+        android:tint="?android:attr/textColorPrimaryInverse" />
 
 </com.android.systemui.qs.FooterActionsView>

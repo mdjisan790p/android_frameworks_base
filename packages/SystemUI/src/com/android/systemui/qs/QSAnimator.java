@@ -62,7 +62,7 @@ public class QSAnimator implements Callback, PageListener, Listener, OnLayoutCha
 
     public static final float EXPANDED_TILE_DELAY = .86f;
     public static final float SHORT_PARALLAX_AMOUNT = 0.1f;
-    private static final long QQS_FADE_IN_DURATION = 200L;
+    private static final long QQS_FADE_IN_DURATION = 167L;
     // Fade out faster than fade in to finish before QQS hides.
     private static final long QQS_FADE_OUT_DURATION = 50L;
 
@@ -159,6 +159,10 @@ public class QSAnimator implements Callback, PageListener, Listener, OnLayoutCha
 
     public void onRtlChanged() {
         updateAnimators();
+        // Xandroid: updateAnimators() clears animation state (QQS alpha 0,
+        // tile alpha 1); without re-applying the current position the panel
+        // stays in that cleared state until the next expansion change.
+        setCurrentPosition();
     }
 
     /**
@@ -221,6 +225,7 @@ public class QSAnimator implements Callback, PageListener, Listener, OnLayoutCha
             mFullRows = TunerService.parseIntegerSwitch(newValue, true);
         }
         updateAnimators();
+        setCurrentPosition();
     }
 
     @Override

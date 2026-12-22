@@ -125,8 +125,9 @@ public final class ClockManagerTest extends SysuiTestCase {
         when(mMockSettingsWrapper.getDockedClockFace(anyInt())).thenReturn(null);
         // WHEN settings change event is fired
         mContentObserver.onChange(false, Arrays.asList(SETTINGS_URI), 0, MAIN_USER_ID);
-        // THEN the result is null, indicated the default clock face should be used.
-        assertThat(mClockManager.getCurrentClock()).isNull();
+        // THEN the Xandroid clock is used: it is the default lock clock face.
+        assertThat(mClockManager.getCurrentClock())
+                .isInstanceOf(XandroidClockController.class);
     }
 
     @Test
@@ -182,8 +183,9 @@ public final class ClockManagerTest extends SysuiTestCase {
     public void getCurrentClock_dockedDefault() {
         // WHEN dock event is fired
         mFakeDockManager.setDockEvent(DockManager.STATE_DOCKED);
-        // THEN the result is null, indicating the default clock face.
-        assertThat(mClockManager.getCurrentClock()).isNull();
+        // THEN the Xandroid clock is used: it is the default lock clock face.
+        assertThat(mClockManager.getCurrentClock())
+                .isInstanceOf(XandroidClockController.class);
     }
 
     @Test
@@ -202,8 +204,9 @@ public final class ClockManagerTest extends SysuiTestCase {
         when(mMockSettingsWrapper.getDockedClockFace(anyInt())).thenReturn("bad value");
         // WHEN dock event fires
         mFakeDockManager.setDockEvent(DockManager.STATE_DOCKED);
-        // THEN the result is null.
-        assertThat(mClockManager.getCurrentClock()).isNull();
+        // THEN it falls back to the default (Xandroid) lock clock face.
+        assertThat(mClockManager.getCurrentClock())
+                .isInstanceOf(XandroidClockController.class);
     }
 
     @Test
@@ -222,8 +225,9 @@ public final class ClockManagerTest extends SysuiTestCase {
     public void onUserChanged_defaultClock() {
         // WHEN the user changes
         mCurrentUser.setValue(SECONDARY_USER_ID);
-        // THEN the plugin is null for the default clock face
-        assertThat(mClockManager.getCurrentClock()).isNull();
+        // THEN the plugin is the default (Xandroid) clock face
+        assertThat(mClockManager.getCurrentClock())
+                .isInstanceOf(XandroidClockController.class);
     }
 
     @Test

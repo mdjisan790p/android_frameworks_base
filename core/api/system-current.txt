@@ -2299,6 +2299,8 @@ package android.content {
     method @NonNull public static java.io.File encodeToFile(@NonNull android.net.Uri);
     method @Nullable @RequiresPermission("android.permission.CACHE_CONTENT") public android.os.Bundle getCache(@NonNull android.net.Uri);
     method @RequiresPermission("android.permission.CACHE_CONTENT") public void putCache(@NonNull android.net.Uri, @Nullable android.os.Bundle);
+    method @RequiresPermission("android.permission.FORCE_PERSISTABLE_URI_PERMISSIONS") public void releasePersistableUriPermission(@NonNull String, @NonNull android.net.Uri, int);
+    method @RequiresPermission("android.permission.FORCE_PERSISTABLE_URI_PERMISSIONS") public void takePersistableUriPermission(@NonNull String, @NonNull android.net.Uri, int);
   }
 
   public abstract class Context {
